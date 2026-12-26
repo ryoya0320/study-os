@@ -10,7 +10,7 @@ import {
 
 type Row = Record<string, any>;
 const inputClass =
-  "mt-2 w-full rounded-2xl border border-blue-200 bg-white px-4 py-3 text-slate-900 outline-none focus:border-brand-600 focus:ring-4 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:ring-blue-950";
+  "mt-2 w-full rounded-xl border border-blue-200 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-brand-600 focus:ring-4 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:ring-blue-950";
 
 const menus = [
   ["dashboard", "総合ダッシュボード", "analytics.read"],
@@ -41,7 +41,7 @@ type MenuId = (typeof menus)[number][0];
 function JsonBlock({ value }: { value: unknown }) {
   if (value === null || value === undefined) return <p className="text-slate-500">データはありません。</p>;
   return (
-    <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-slate-950 p-4 text-xs leading-5 text-slate-100">
+    <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-slate-950 p-3 text-xs leading-5 text-slate-100">
       {JSON.stringify(value, null, 2)}
     </pre>
   );
@@ -51,7 +51,7 @@ function Rows({ rows, empty = "データはありません。" }: { rows: Row[];
   if (!rows.length) return <EmptyState title={empty} description="接続後、サーバーから取得したデータだけを表示します。" />;
   return (
     <div className="space-y-2">
-      {rows.slice(0, 50).map((row, index) => (
+      {rows.slice(0, 10).map((row, index) => (
         <details key={row.id ?? index} className="rounded-2xl bg-blue-50 p-3 dark:bg-slate-800">
           <summary className="cursor-pointer font-black">
             {row.title || row.name || row.display_name || row.username || row.code || row.action || row.id || `項目${index + 1}`}
@@ -151,25 +151,39 @@ export function AdminGuardNotice() {
     </label>
   );
 
+  const selectField = (key: string, label: string, options: Array<[string, string]>, fallback = "") => (
+    <label className="block">
+      <span className="text-sm font-black">{label}</span>
+      <select value={form[key] ?? fallback} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className={inputClass}>
+        {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+      </select>
+    </label>
+  );
+
+  const rowSelect = (key: string, label: string, rows: Row[]) => selectField(key, label, [
+    ["", "選択してください"],
+    ...rows.filter((row) => row.id).map((row) => [String(row.id), String(row.title || row.name || row.display_name || row.username || row.code || row.action || row.id)] as [string, string])
+  ]);
+
   const parseJson = (): Record<string, unknown> => {
     const parsed = JSON.parse(jsonForm || "{}") as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("JSONオブジェクトを入力してください。");
     return parsed as Record<string, unknown>;
   };
 
-  const genericCrud = (table: string, permission: string, example: string) => (
-    <div className="mt-5 rounded-3xl bg-slate-50 p-4 dark:bg-slate-800">
-      <h3 className="font-black">作成・更新・削除（RLS検証付き）</h3>
+  const genericCrud = (table: string, permission: string, example: string, rows: Row[] = []) => (
+    <details className="mt-4 rounded-2xl bg-slate-50 p-3 dark:bg-slate-800"><summary className="cursor-pointer font-black">作成・編集・削除</summary><div className="mt-3">
+      
       <p className="mt-1 text-sm leading-6 text-slate-500">例: {example}</p>
-      {field("rowId", "更新・削除するID（作成時は空）")}
+      {rowSelect("rowId", "編集・削除する項目（新規作成は未選択）", rows)}
       <label className="mt-3 block"><span className="text-sm font-black">JSON</span>
-        <textarea value={jsonForm} onChange={(e) => setJsonForm(e.target.value)} rows={6} className={`${inputClass} resize-y font-mono text-xs`} /></label>
+        <textarea value={jsonForm} onChange={(e) => setJsonForm(e.target.value)} rows={4} className={`${inputClass} resize-y font-mono text-xs`} /></label>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button disabled={busy || !can(permission)} onClick={() => void run(() => adminService.insertTable(table, parseJson()), "作成しました。")}>作成</Button>
         <Button variant="secondary" disabled={busy || !can(permission)} onClick={() => void run(() => adminService.updateTable(table, form.rowId ?? "", parseJson()), "更新しました。")}>更新</Button>
-        <Button variant="danger" disabled={busy || !can(permission)} onClick={() => void run(() => adminService.deleteTable(table, form.rowId ?? ""), "削除しました。")}>削除</Button>
-      </div>
-    </div>
+        <Button variant="danger" disabled={busy || !can(permission) || !form.rowId} onClick={() => void run(() => adminService.deleteTable(table, form.rowId ?? ""), "削除しました。")}>削除</Button>
+      </div></div>
+    </details>
   );
 
   const panel = () => {
@@ -201,45 +215,44 @@ export function AdminGuardNotice() {
           <div className="mt-4 space-y-2">
             {users.map((user) => (
               <div key={user.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-blue-50 p-3 dark:bg-slate-800">
-                <span><strong>{user.display_name || user.username || "学習者"}</strong><span className="block text-sm text-slate-500">@{user.username}・{user.status}・{user.id}</span></span>
+                <span><strong>{user.display_name || user.username || "学習者"}</strong><span className="block text-sm text-slate-500">@{user.username}・{user.status}</span></span>
                 <Button variant="secondary" disabled={busy} onClick={() => void run(async () => setSelectedUser(await adminService.userDetail(user.id)), "ユーザー詳細を読み込みました。")}>詳細</Button>
               </div>
             ))}
           </div>
           {selectedUser ? <div className="mt-5">
-            <JsonBlock value={selectedUser} />
-            {field("userId", "対象ユーザーID", selectedUser.profile?.id ?? "")}
+            <details><summary className="cursor-pointer font-black">詳細データ</summary><div className="mt-2"><JsonBlock value={selectedUser} /></div></details>
             <label className="mt-3 block"><span className="text-sm font-black">操作理由</span>
               <input value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} /></label>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="secondary" disabled={busy || !can("users.suspend")} onClick={() => void run(() => adminService.setUserStatus(form.userId || selectedUser.profile.id, "suspended", reason), "アカウントを停止しました。")}>停止</Button>
-              <Button variant="secondary" disabled={busy || !can("users.suspend")} onClick={() => void run(() => adminService.setUserStatus(form.userId || selectedUser.profile.id, "active", reason), "アカウントを再開しました。")}>再開</Button>
-              <Button variant="danger" disabled={busy || !can("users.delete")} onClick={() => void run(() => adminService.requestUserDeletion(form.userId || selectedUser.profile.id, reason), "削除申請を作成しました。実削除は特権Edge Functionで実行します。")}>削除申請</Button>
+              <Button variant="secondary" disabled={busy || !can("users.suspend")} onClick={() => void run(() => adminService.setUserStatus(selectedUser.profile.id, "suspended", reason), "アカウントを停止しました。")}>停止</Button>
+              <Button variant="secondary" disabled={busy || !can("users.suspend")} onClick={() => void run(() => adminService.setUserStatus(selectedUser.profile.id, "active", reason), "アカウントを再開しました。")}>再開</Button>
+              <Button variant="danger" disabled={busy || !can("users.delete")} onClick={() => void run(() => adminService.requestUserDeletion(selectedUser.profile.id, reason), "削除申請を作成しました。実削除は特権Edge Functionで実行します。")}>削除申請</Button>
             </div>
           </div> : null}
         </div>;
       case "questions":
         return <div><Rows rows={content?.questions ?? []} />
-          <div className="mt-4">{field("questionId", "公開する問題ID")}</div>
+          <div className="mt-4">{rowSelect("questionId", "公開する問題", content?.questions ?? [])}</div>
           <Button className="mt-3" disabled={busy || !can("questions.publish")} onClick={() => void run(() => adminService.publishQuestion(form.questionId ?? ""), "問題を公開しました。")}>権利確認済みとして公開</Button>
-          {genericCrud("questions", "content.write", '{"subject_id":"...","question_type":"multiple_choice","prompt":{"text":"..."},"answer_key":{"choice_key":"a"},"status":"draft"}')}
+          {genericCrud("questions", "content.write", '{"subject_id":"...","question_type":"multiple_choice","prompt":{"text":"..."},"answer_key":{"choice_key":"a"},"status":"draft"}', content?.questions ?? [])}
         </div>;
       case "materials":
         return <div><h3 className="font-black">教材出典・権利</h3><Rows rows={content?.sources ?? []} />
           <h3 className="mt-6 font-black">問題セット</h3><Rows rows={content?.question_sets ?? []} />
-          {genericCrud("content_sources", "content.write", '{"name":"自作教材","source_type":"original","rights_status":"approved"}')}
+          {genericCrud("content_sources", "content.write", '{"name":"自作教材","source_type":"original","rights_status":"approved"}', content?.sources ?? [])}
         </div>;
       case "subjects":
-        return <div><Rows rows={content?.subjects ?? []} />{genericCrud("subjects", "subjects.write", '{"code":"math","name":"数学","is_published":true}')}</div>;
+        return <div><Rows rows={content?.subjects ?? []} />{genericCrud("subjects", "subjects.write", '{"code":"math","name":"数学","is_published":true}', content?.subjects ?? [])}</div>;
       case "units":
-        return <div><Rows rows={content?.units ?? []} />{genericCrud("units", "units.write", '{"subject_id":"...","code":"factorization","name":"因数分解","is_published":true}')}</div>;
+        return <div><Rows rows={content?.units ?? []} />{genericCrud("units", "units.write", '{"subject_id":"...","code":"factorization","name":"因数分解","is_published":true}', content?.units ?? [])}</div>;
       case "tutorRules":
         return <div>
           <p className="mb-4 rounded-2xl bg-emerald-50 p-4 font-semibold leading-7 text-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
             外部AIプロバイダー・モデル・課金設定はありません。端末内ルール、テンプレート、採点基準だけを管理します。
           </p>
           <Rows rows={tutor?.templates ?? content?.tutor_templates ?? []} />
-          {genericCrud("tutor_templates", "tutor_templates.write", '{"code":"hint_math","template_type":"hint","definition":{"steps":[]},"status":"draft"}')}
+          {genericCrud("tutor_templates", "tutor_templates.write", '{"code":"hint_math","template_type":"hint","definition":{"steps":[]},"status":"draft"}', tutor?.templates ?? content?.tutor_templates ?? [])}
         </div>;
       case "tutorUsage":
         return <div><h3 className="font-black">実行集計（料金・トークンなし）</h3><JsonBlock value={tutor?.executions ?? []} />
@@ -261,28 +274,28 @@ export function AdminGuardNotice() {
         return <div>{field("noticeTitle", "通知タイトル")}{field("noticeBody", "通知本文")}
           <Button className="mt-4" disabled={busy} onClick={() => void run(() => adminService.sendNotification(form.noticeTitle ?? "", form.noticeBody ?? ""), "通知を作成しました。プッシュ配信は別途接続待ちです。")}>アプリ内通知を送る</Button>
           <h3 className="mt-6 font-black">お知らせ</h3><Rows rows={content?.announcements ?? []} />
-          {genericCrud("announcements", "announcements.manage", '{"title":"お知らせ","body":"本文","announcement_type":"notice","is_published":false}')}
+          {genericCrud("announcements", "announcements.manage", '{"title":"お知らせ","body":"本文","announcement_type":"notice","is_published":false}', content?.announcements ?? [])}
         </div>;
       case "missions":
-        return <div><Rows rows={content?.missions ?? []} />{genericCrud("missions", "missions.manage", '{"code":"daily_10","title":"今日10問","period_type":"daily","criteria":{"solved":10},"reward_xp":20,"is_published":true}')}</div>;
+        return <div><Rows rows={content?.missions ?? []} />{genericCrud("missions", "missions.manage", '{"code":"daily_10","title":"今日10問","period_type":"daily","criteria":{"solved":10},"reward_xp":20,"is_published":true}', content?.missions ?? [])}</div>;
       case "ranking":
         return <div><JsonBlock value={{ opt_in_users: community?.ranking_opt_in_users ?? null, policy: "任意参加のみ・初期OFF" }} />
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">{field("rankingEnabled", "有効化 true/false", "true")}{field("rankingLimit", "表示上限", "50")}</div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">{selectField("rankingEnabled", "ランキング", [["true","有効"],["false","無効"]], "true")}{field("rankingLimit", "表示上限", "50")}</div>
           <Button className="mt-4" disabled={busy} onClick={() => void run(() => adminService.setSetting("ranking", {
             enabled: form.rankingEnabled !== "false", opt_in_only: true, limit: Number(form.rankingLimit || 50)
           }, true, "ランキング設定を更新"), "ランキング設定を保存しました。")}>保存</Button></div>;
       case "reports":
         return <div><Rows rows={reports} />
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">{field("reportId", "通報ID")}{field("resolution", "対応内容")}</div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">{rowSelect("reportId", "対象の通報", reports)}{field("resolution", "対応内容")}</div>
           <div className="mt-3 flex flex-wrap gap-2">
             {(["reviewing", "resolved", "dismissed"] as const).map((status) => (
-              <Button key={status} variant="secondary" disabled={busy || !can("reports.resolve")} onClick={() => void run(() => adminService.resolveReport(form.reportId ?? "", status, form.resolution ?? ""), "通報状態を更新しました。")}>{status}</Button>
+              <Button key={status} variant="secondary" disabled={busy || !can("reports.resolve")} onClick={() => void run(() => adminService.resolveReport(form.reportId ?? "", status, form.resolution ?? ""), "通報状態を更新しました。")}>{{ reviewing: "確認中", resolved: "対応済み", dismissed: "却下" }[status]}</Button>
             ))}
           </div></div>;
       case "community":
         return <div><JsonBlock value={community ?? {}} />
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {field("moderateType", "対象種類", "group_post")}{field("moderateId", "対象ID")}{field("moderateReason", "理由")}
+            {selectField("moderateType", "対象種類", [["group_post","グループ投稿"],["group","グループ"],["profile","ユーザー"]], "group_post")}{field("moderateId", "対象ID")}{field("moderateReason", "理由")}
           </div>
           <div className="mt-3 flex gap-2">
             <Button variant="danger" disabled={busy || !can("community.moderate")} onClick={() => void run(() => adminService.moderateContent(form.moderateType ?? "", form.moderateId ?? "", "hide", form.moderateReason ?? ""), "非表示にしました。")}>非表示・停止</Button>
@@ -290,10 +303,10 @@ export function AdminGuardNotice() {
           </div></div>;
       case "banners":
         return <div><Rows rows={(content?.announcements ?? []).filter((row: Row) => row.announcement_type === "banner")} />
-          {genericCrud("announcements", "announcements.manage", '{"title":"バナー","body":"本文","announcement_type":"banner","is_published":false}')}</div>;
+          {genericCrud("announcements", "announcements.manage", '{"title":"バナー","body":"本文","announcement_type":"banner","is_published":false}', content?.announcements ?? [])}</div>;
       case "theme":
         return <div><div className="grid gap-3 sm:grid-cols-3">
-            {field("themeColor", "ブランド色", "#2563eb")}{field("themeMode", "初期モード", "system")}{field("themeRadius", "角丸", "rounded")}
+            {field("themeColor", "ブランド色", "#2563eb")}{selectField("themeMode", "初期モード", [["system","端末に合わせる"],["light","ライト"],["dark","ダーク"]], "system")}{selectField("themeRadius", "角丸", [["rounded","丸い"],["soft","少し丸い"],["square","四角"]], "rounded")}
           </div>
           <Button className="mt-4" disabled={busy} onClick={() => void run(() => adminService.setSetting("theme", {
             brand_color: form.themeColor || "#2563eb", default_mode: form.themeMode || "system", radius: form.themeRadius || "rounded"
@@ -321,30 +334,55 @@ export function AdminGuardNotice() {
           </div></div>;
       case "system":
         return <div><h3 className="font-black">設定</h3><Rows rows={content?.settings ?? []} />
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">{field("maintenanceEnabled", "メンテナンス true/false", "false")}{field("maintenanceMessage", "表示メッセージ")}</div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">{selectField("maintenanceEnabled", "メンテナンス", [["false","OFF"],["true","ON"]], "false")}{field("maintenanceMessage", "表示メッセージ")}</div>
           <Button className="mt-3" disabled={busy} onClick={() => void run(() => adminService.setSetting("maintenance", {
             enabled: form.maintenanceEnabled === "true", message: form.maintenanceMessage || ""
           }, true, "メンテナンス設定を更新"), "メンテナンス表示を保存しました。")}>メンテナンス保存</Button>
           <h3 className="mt-6 font-black">システムエラー管理</h3><Rows rows={errors} />
-          <div className="mt-3">{field("errorId", "エラーID")}</div>
+          <div className="mt-3">{rowSelect("errorId", "対象のエラー", errors)}</div>
           <div className="mt-3 flex gap-2">
             {(["reviewing", "resolved", "ignored"] as const).map((status) => (
-              <Button key={status} variant="secondary" disabled={busy || !can("system.errors.read")} onClick={() => void run(() => adminService.resolveSystemError(form.errorId ?? "", status), "エラー状態を更新しました。")}>{status}</Button>
+              <Button key={status} variant="secondary" disabled={busy || !can("system.errors.read")} onClick={() => void run(() => adminService.resolveSystemError(form.errorId ?? "", status), "エラー状態を更新しました。")}>{{ reviewing: "確認中", resolved: "修正済み", ignored: "無視" }[status]}</Button>
             ))}
           </div></div>;
       case "roles":
-        return <div><Rows rows={roles} />
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {field("roleUserId", "ユーザーID")}{field("roleName", "ロール", "viewer_admin")}
-            {field("rolePermissions", "追加権限（カンマ区切り）")}{field("roleReason", "理由")}
+        return <div>
+          <div className="space-y-2">
+            {roles.map((row, index) => (
+              <div key={row.id ?? index} className="flex items-center justify-between gap-2 rounded-xl bg-blue-50 px-3 py-2 dark:bg-slate-800">
+                <span className="min-w-0 truncate font-black">{row.display_name || row.username || "管理者"}</span>
+                <span className="shrink-0 rounded-full bg-white px-2 py-1 text-xs font-black dark:bg-slate-900">{{ super_admin: "スーパー管理者", admin: "一般管理者", content_admin: "教材管理者", support_admin: "サポート管理者", viewer_admin: "閲覧管理者" }[row.role as string] ?? row.role}</span>
+              </div>
+            ))}
+            {!roles.length ? <p className="text-sm text-slate-500">管理者はまだいません。</p> : null}
           </div>
+          <div className="mt-4 flex gap-2">
+            <input value={userQuery} onChange={(e) => setUserQuery(e.target.value)} placeholder="ユーザー名で検索" className={inputClass} />
+            <Button disabled={busy} onClick={() => void run(async () => setUsers(await adminService.searchUsers(userQuery) as Row[]), "ユーザーを検索しました。")}>検索</Button>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {selectField("roleUserId", "対象ユーザー", [["", "選択してください"], ...users.map((user) => [String(user.id), `${user.display_name || user.username || "学習者"}（@${user.username}）`] as [string, string])])}
+            {selectField("roleName", "ロール", [["viewer_admin","閲覧管理者"],["support_admin","サポート管理者"],["content_admin","教材管理者"],["admin","一般管理者"],["super_admin","スーパー管理者"]], "viewer_admin")}
+          </div>
+          <p className="mt-3 text-sm font-black">追加権限（必要なものだけ）</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {[["users.read","ユーザー閲覧"],["content.write","教材編集"],["reports.resolve","通報対応"],["community.moderate","コミュニティ管理"],["notifications.manage","通知"],["audit.read","操作履歴"]].map(([value, label]) => {
+              const selected = (form.rolePermissions ?? "").split(",").filter(Boolean).includes(value);
+              return <button key={value} type="button" aria-pressed={selected} onClick={() => {
+                const next = new Set((form.rolePermissions ?? "").split(",").filter(Boolean));
+                if (selected) next.delete(value); else next.add(value);
+                setForm({ ...form, rolePermissions: [...next].join(",") });
+              }} className={`rounded-full px-3 py-2 text-sm font-black ${selected ? "bg-brand-600 text-white" : "bg-blue-50 text-brand-700 dark:bg-slate-800 dark:text-blue-200"}`}>{label}</button>;
+            })}
+          </div>
+          <div className="mt-3">{field("roleReason", "理由（任意）")}</div>
           <div className="mt-3 flex gap-2">
-            <Button disabled={busy} onClick={() => void run(() => adminService.grantRole(
+            <Button disabled={busy || !form.roleUserId} onClick={() => void run(() => adminService.grantRole(
               form.roleUserId ?? "", form.roleName ?? "viewer_admin",
               (form.rolePermissions ?? "").split(",").map((value) => value.trim()).filter(Boolean),
               form.roleReason ?? ""
             ), "管理者ロールを付与しました。")}>付与・更新</Button>
-            <Button variant="danger" disabled={busy} onClick={() => void run(() => adminService.revokeRole(
+            <Button variant="danger" disabled={busy || !form.roleUserId} onClick={() => void run(() => adminService.revokeRole(
               form.roleUserId ?? "", form.roleName ?? "viewer_admin", form.roleReason ?? ""
             ), "管理者ロールを取り消しました。")}>取消</Button>
           </div></div>;
@@ -381,27 +419,16 @@ export function AdminGuardNotice() {
 
       {message ? <p className="rounded-3xl bg-blue-50 p-5 font-semibold leading-7 text-slate-700 dark:bg-slate-900 dark:text-slate-200">{message}</p> : null}
 
-      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
-        <Card className="h-fit">
-          <h2 className="text-lg font-black">管理メニュー（22）</h2>
-          <nav className="mt-4 grid gap-1 sm:grid-cols-2 lg:grid-cols-1" aria-label="管理メニュー">
-            {menus.map(([id, label, permission]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setMenu(id)}
-                aria-current={menu === id ? "page" : undefined}
-                className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-left text-sm font-black ${menu === id ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-blue-50 dark:text-slate-300 dark:hover:bg-slate-800"}`}
-              >
-                <span>{label}</span>
-                <span className={`text-[10px] ${menu === id ? "text-blue-100" : "text-slate-400"}`}>{can(permission) ? "接続形" : "権限待ち"}</span>
-              </button>
-            ))}
-          </nav>
-          <Button variant="secondary" className="mt-4 w-full" onClick={() => { window.location.hash = "/profile"; }}>マイページへ戻る</Button>
-        </Card>
+      <nav className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="管理メニュー">
+        {menus.map(([id, label, permission]) => (
+          <button key={id} type="button" onClick={() => setMenu(id)} aria-current={menu === id ? "page" : undefined}
+            className={`shrink-0 rounded-full px-3 py-2 text-sm font-black ${menu === id ? "bg-brand-600 text-white" : "bg-white text-slate-600 shadow-card dark:bg-slate-900 dark:text-slate-300"}`}>
+            {label}{can(permission) ? "" : " ・"}
+          </button>
+        ))}
+      </nav>
 
-        <Card>
+        <Card className="!p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-black">{currentMenu[1]}</h2>
@@ -411,9 +438,8 @@ export function AdminGuardNotice() {
               {currentAllowed ? "サーバー権限あり" : "読み取り専用"}
             </span>
           </div>
-          <div className="mt-5">{panel()}</div>
+          <div className="mt-4">{panel()}</div>
         </Card>
-      </div>
     </div>
   );
 }
