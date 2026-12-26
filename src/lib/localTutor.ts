@@ -1,0 +1,253 @@
+import type { Question, StudyState } from "../types";
+import { questions } from "./questionAdapter";
+import { reviewQuestions, subjectProgress, weakestSubject } from "./progress";
+import { subjectById } from "./subjects";
+
+export interface TutorResult {
+  title: string;
+  body: string[];
+  relatedQuestions: Question[];
+}
+
+const topicGuides: { keywords: string[]; title: string; body: string[] }[] = [
+  {
+    keywords: ["因数分解"],
+    title: "因数分解の考え方",
+    body: [
+      "まず共通因数でくくれないか確認します。",
+      "x²＋(a＋b)x＋ab の形なら、和と積に合う2数を探して (x＋a)(x＋b) にします。",
+      "x²－a² は (x＋a)(x－a) です。最後に展開して元に戻るか確かめましょう。"
+    ]
+  },
+  {
+    keywords: ["平方根", "√", "ルート"],
+    title: "平方根の考え方",
+    body: [
+      "√の中を、平方数×残りの数に分けます。例：√50＝√(25×2)＝5√2。",
+      "足し算・引き算は、√の中が同じもの同士だけまとめられます。",
+      "分母に√があるときは、分母と分子に同じ√をかけて有理化します。"
+    ]
+  },
+  {
+    keywords: ["二次方程式"],
+    title: "二次方程式の考え方",
+    body: [
+      "まず右辺を0にします。",
+      "因数分解できる形なら、(x－a)(x－b)＝0 として x＝a、x＝b と求めます。",
+      "因数分解が難しいときは平方完成や解の公式を使います。解は2つあることが多いので、符号の落とし忘れに注意しましょう。"
+    ]
+  },
+  {
+    keywords: ["現在完了", "have lived", "since", "for"],
+    title: "現在完了の考え方",
+    body: [
+      "現在完了は have / has ＋過去分詞です。",
+      "since の後には開始時点、for の後には期間が来ます。",
+      "already は肯定文、yet は疑問文・否定文でよく使われます。"
+    ]
+  },
+  {
+    keywords: ["受動態", "受け身", "was built"],
+    title: "受動態の考え方",
+    body: [
+      "受動態は be動詞＋過去分詞です。",
+      "主語が動作を受ける側になっているか確認しましょう。",
+      "過去の出来事なら was / were、現在の一般的な事実なら is / are を使います。"
+    ]
+  },
+  {
+    keywords: ["関係代名詞", "who", "which"],
+    title: "関係代名詞の考え方",
+    body: [
+      "先行詞が人で主格なら who、物なら which が基本です。",
+      "関係代名詞の後ろの文で、主語や目的語が欠けているかを確認しましょう。",
+      "whose は所有を表します。"
+    ]
+  },
+  {
+    keywords: ["中和", "酸", "アルカリ", "ph"],
+    title: "中和の考え方",
+    body: [
+      "酸性の水溶液にはH⁺、アルカリ性の水溶液にはOH⁻が多く含まれます。",
+      "H⁺とOH⁻が結びつくと水ができ、残りのイオンから塩ができます。",
+      "pH7が中性で、7より小さいと酸性、大きいとアルカリ性です。"
+    ]
+  },
+  {
+    keywords: ["憲法", "国民主権", "平和主義", "基本的人権"],
+    title: "日本国憲法の三大原則",
+    body: [
+      "三大原則は国民主権、基本的人権の尊重、平和主義です。",
+      "第9条は戦争放棄などを定め、平和主義を具体化しています。",
+      "国会は立法、内閣は行政、裁判所は司法を担当します。"
+    ]
+  },
+  {
+    keywords: ["古文", "をかし", "あはれ", "けり"],
+    title: "古文の読み方",
+    body: [
+      "まず主語と述語を探し、だれの動作・気持ちかを確認します。",
+      "をかしは趣がある、あはれはしみじみした感動を表します。",
+      "けりは過去や詠嘆、ずは打消しです。助動詞の意味を文脈に合わせて選びましょう。"
+    ]
+  }
+];
+
+function relatedQuestionsFor(input: string): Question[] {
+  const normalized = input.toLowerCase();
+  const tokens = normalized
+    .split(/[\s、。・「」『』()（）?？!！]+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 2);
+
+  return questions
+    .map((question) => {
+      const haystack = `${question.unit} ${question.prompt} ${question.explanation}`.toLowerCase();
+      const score = tokens.reduce((sum, token) => sum + (haystack.includes(token) ? 1 : 0), 0);
+      return { question, score };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((item) => item.question);
+}
+
+export function answerWithLocalTutor(input: string): TutorResult {
+  const trimmed = input.trim();
+  const guide = topicGuides.find((item) =>
+    item.keywords.some((keyword) => trimmed.toLowerCase().includes(keyword.toLowerCase()))
+  );
+  const relatedQuestions = relatedQuestionsFor(trimmed);
+
+  if (guide) {
+    return { title: guide.title, body: guide.body, relatedQuestions };
+  }
+
+  if (relatedQuestions.length) {
+    return {
+      title: "関連する問題と解説を見つけました",
+      body: [
+        "この家庭教師は外部AIではなく、端末内のルールと問題データで動いています。",
+        "自由な文章へ万能に答えることはできませんが、下の関連問題を解くと近い内容を確認できます。",
+        "単元名やキーワードを短く入れると、対応している解説ガイドを探しやすくなります。"
+      ],
+      relatedQuestions
+    };
+  }
+
+  return {
+    title: "この質問にはまだ対応していません",
+    body: [
+      "外部AI APIや有料サービスは使っていないため、知らない内容を推測して答えることはしません。",
+      "「因数分解」「現在完了」「中和」のような単元名・キーワードで検索するか、学習画面で教科を選んでください。",
+      "対応ガイドは今後、端末内で動くルールとして少しずつ増やします。"
+    ],
+    relatedQuestions: []
+  };
+}
+
+export function hintForQuestion(question: Question): TutorResult {
+  const unitHints: Record<string, string> = {
+    "漢字の読み": "音読み・訓読みのどちらか、熟語全体の意味から考えましょう。",
+    "漢字の書き": "同じ読みの漢字と意味の違いを比べましょう。",
+    "文法": "文の中で、その語が何を説明しているかを確認しましょう。",
+    "古文": "主語、助動詞、古語の意味を分けて考えましょう。",
+    "因数分解": "共通因数、和と積、平方の差の順に確認しましょう。",
+    "平方根": "√の中を平方数と残りの数に分けましょう。",
+    "二次方程式": "右辺を0にして、因数分解できないか確認しましょう。",
+    "関数": "xの値を代入し、符号と2乗を丁寧に計算しましょう。",
+    "英単語": "品詞と、文の中で必要な意味を考えましょう。",
+    "化学": "イオンの電気、電子の出入り、反応前後の物質を確認しましょう。",
+    "運動とエネルギー": "公式の単位と、何が何に変わっているかを確認しましょう。",
+    "地理": "位置、気候、産業、人口のどれを聞かれているか分けましょう。",
+    "歴史": "年代の前後関係と、原因・結果を結びつけましょう。",
+    "公民": "国会・内閣・裁判所など、担当する機関を分けましょう。"
+  };
+
+  return {
+    title: `${subjectById[question.subject].name}・${question.unit}のヒント`,
+    body: [
+      unitHints[question.unit] ?? "問題文の条件を分け、選択肢を1つずつ消していきましょう。",
+      "答えそのものはまだ出しません。まず自分の考えで1つ選んでから、解説で確認してください。"
+    ],
+    relatedQuestions: [question]
+  };
+}
+
+export function analyzeWeakness(state: StudyState): TutorResult {
+  const weakest = weakestSubject(state);
+  const review = reviewQuestions(state);
+  const progress = subjectProgress(state);
+  const attempted = progress.reduce((sum, item) => sum + item.attempts, 0);
+
+  if (!attempted) {
+    return {
+      title: "弱点分析には学習記録が必要です",
+      body: [
+        "まだ回答記録がないため、弱点を推測しません。",
+        "まず今日の10問を解くと、教科ごとの正答率と復習待ちから分析できます。"
+      ],
+      relatedQuestions: []
+    };
+  }
+
+  const body = [
+    `これまでに${attempted}回回答し、復習待ちは${review.length}問です。`,
+    weakest
+      ? `3回以上解いた教科では、${subjectById[weakest.subject].name}の正答率が${weakest.accuracy}%で最も低くなっています。`
+      : "教科ごとの回答数がまだ少ないため、弱点教科は確定していません。",
+    review.length
+      ? "新しい問題へ進む前に、間違い・復習を先に解くのがおすすめです。"
+      : "復習待ちはないので、未挑戦の問題や苦手単元へ進めます。"
+  ];
+
+  return { title: "端末内の記録による弱点分析", body, relatedQuestions: review.slice(0, 5) };
+}
+
+export function makeLocalStudyPlan(state: StudyState): TutorResult {
+  const weakest = weakestSubject(state);
+  const review = reviewQuestions(state);
+  const focus = weakest ? subjectById[weakest.subject].name : "5教科ミックス";
+
+  return {
+    title: "無料・端末内ルールによる7日間計画",
+    body: [
+      `1日目：復習待ち${review.length}問を優先し、残り時間で今日の10問を解く。`,
+      `2日目：${focus}を10問解き、解説を読んで間違い理由を1行でメモする。`,
+      "3日目：5教科ミックス10問と、前日の間違いを解き直す。",
+      "4日目：正答率が低い単元を選び、同じ単元を集中して解く。",
+      "5日目：タイマーで25分集中し、休憩後に復習問題を解く。",
+      "6日目：5教科ミックス25問で、時間配分とケアレスミスを確認する。",
+      "7日目：1週間の正答率と復習待ちを見直し、次週の重点教科を1つ決める。"
+    ],
+    relatedQuestions: review.slice(0, 5)
+  };
+}
+
+export interface TemplateQuestion {
+  prompt: string;
+  choices: string[];
+  correctAnswer: string;
+  explanation: string;
+}
+
+export function generateTemplateQuestion(seed = Date.now()): TemplateQuestion {
+  const a = 2 + (seed % 8);
+  const b = 2 + (Math.floor(seed / 8) % 8);
+  const sum = a + b;
+  const product = a * b;
+  const correct = `(x + ${a})(x + ${b})`;
+  const choices = [
+    correct,
+    `(x + ${a - 1})(x + ${b + 1})`,
+    `(x - ${a})(x - ${b})`,
+    `(x + ${product})(x + 1)`
+  ];
+
+  return {
+    prompt: `x² + ${sum}x + ${product} を因数分解すると？`,
+    choices,
+    correctAnswer: correct,
+    explanation: `和が${sum}、積が${product}になる2数は${a}と${b}です。`
+  };
+}

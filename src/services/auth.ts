@@ -1,0 +1,80 @@
+import { getSupabaseClient, isSupabaseConfigured } from "./supabase";
+
+export interface AuthUserSummary {
+  id: string;
+  email: string;
+}
+
+export function validateCredentials(email: string, password: string): string | null {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return "メールアドレスの形式を確認してください。";
+  }
+  if (password.length < 8) return "パスワードは8文字以上にしてください。";
+  if (password.length > 128) return "パスワードは128文字以内にしてください。";
+  return null;
+}
+
+function requireClient() {
+  const client = getSupabaseClient();
+  if (!client) {
+    throw new Error(
+      "Supabase接続待ちです。環境変数を設定するまでログインできません。ゲスト学習はそのまま使えます。"
+    );
+  }
+  return client;
+}
+
+export async function getCurrentAuthUser(): Promise<AuthUserSummary | null> {
+  if (!isSupabaseConfigured) return null;
+  const client = requireClient();
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user) return null;
+  return { id: data.user.id, email: data.user.email ?? "" };
+}
+
+export function subscribeAuthUser(
+  onChange: (user: AuthUserSummary | null) => void
+): () => void {
+  if (!isSupabaseConfigured) return () => undefined;
+  const client = requireClient();
+  const { data } = client.auth.onAuthStateChange((_event, session) => {
+    onChange(
+      session?.user ? { id: session.user.id, email: session.user.email ?? "" } : null
+    );
+  });
+  return () => data.subscription.unsubscribe();
+}
+
+export async function signIn(email: string, password: string): Promise<AuthUserSummary> {
+  const validation = validateCredentials(email, password);
+  if (validation) throw new Error(validation);
+  const client = requireClient();
+  const { data, error } = await client.auth.signInWithPassword({
+    email: email.trim(),
+    password
+  });
+  if (error) throw new Error(`ログインできませんでした：${error.message}`);
+  if (!data.user) throw new Error("ログイン結果を確認できませんでした。");
+  return { id: data.user.id, email: data.user.email ?? email.trim() };
+}
+
+export async function signUp(
+  email: string,
+  password: string
+): Promise<{ user: AuthUserSummary | null; needsEmailConfirmation: boolean }> {
+  const validation = validateCredentials(email, password);
+  if (validation) throw new Error(validation);
+  const client = requireClient();
+  const { data, error } = await client.auth.signUp({ email: email.trim(), password });
+  if (error) throw new Error(`登録できませんでした：${error.message}`);
+  return {
+    user: data.user ? { id: data.user.id, email: data.user.email ?? email.trim() } : null,
+    needsEmailConfirmation: !data.session
+  };
+}
+
+export async function signOut(): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.auth.signOut();
+  if (error) throw new Error(`ログアウトできませんでした：${error.message}`);
+}

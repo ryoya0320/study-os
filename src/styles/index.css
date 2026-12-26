@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #f8fbff;
+}
+
+.dark body {
+  background: #020617;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: #bfdbfe;
+  color: #1e3a8a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@keyframes celebration-pop {
+  0% { transform: scale(0.97); opacity: 0; }
+  60% { transform: scale(1.015); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.celebration-pop {
+  animation: celebration-pop 450ms ease-out;
+}
+
+/* アクセシビリティ・スマホ磨き */
+html,
+body {
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.dark :focus-visible {
+  outline-color: #93c5fd;
+}
+
+/* iPhoneで入力時に勝手に拡大しないよう16px以上にする */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+/* 小さいチップ・リンクでも押しやすい最小タップ領域 */
+button {
+  touch-action: manipulation;
+}
+
+@media (pointer: coarse) {
+  button {
+    min-height: 2.75rem;
+  }
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+}
