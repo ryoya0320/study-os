@@ -33,13 +33,14 @@ export async function getCurrentAuthUser(): Promise<AuthUserSummary | null> {
 }
 
 export function subscribeAuthUser(
-  onChange: (user: AuthUserSummary | null) => void
+  onChange: (user: AuthUserSummary | null, event?: string) => void
 ): () => void {
   if (!isSupabaseConfigured) return () => undefined;
   const client = requireClient();
-  const { data } = client.auth.onAuthStateChange((_event, session) => {
+  const { data } = client.auth.onAuthStateChange((event, session) => {
     onChange(
-      session?.user ? { id: session.user.id, email: session.user.email ?? "" } : null
+      session?.user ? { id: session.user.id, email: session.user.email ?? "" } : null,
+      event
     );
   });
   return () => data.subscription.unsubscribe();
@@ -53,7 +54,13 @@ export async function signIn(email: string, password: string): Promise<AuthUserS
     email: email.trim(),
     password
   });
-  if (error) throw new Error(`ログインできませんでした：${error.message}`);
+  if (error) {
+    throw new Error(
+      error.message.toLowerCase().includes("invalid login credentials")
+        ? "メールアドレスかパスワードが違います。登録した時のパスワードを確認してください。"
+        : `ログインできませんでした：${error.message}`
+    );
+  }
   if (!data.user) throw new Error("ログイン結果を確認できませんでした。");
   return { id: data.user.id, email: data.user.email ?? email.trim() };
 }
@@ -95,6 +102,25 @@ export async function resendConfirmationEmail(email: string): Promise<void> {
     options: { emailRedirectTo: getEmailRedirectUrl(window.location) }
   });
   if (error) throw new Error(`確認メールを再送できませんでした：${error.message}`);
+}
+
+export async function sendPasswordResetEmail(email: string): Promise<void> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    throw new Error("メールアドレスの形式を確認してください。");
+  }
+  const client = requireClient();
+  const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${getEmailRedirectUrl(window.location)}#/profile`
+  });
+  if (error) throw new Error(`パスワード再設定メールを送れませんでした：${error.message}`);
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  if (password.length < 8) throw new Error("パスワードは8文字以上にしてください。");
+  if (password.length > 128) throw new Error("パスワードは128文字以内にしてください。");
+  const client = requireClient();
+  const { error } = await client.auth.updateUser({ password });
+  if (error) throw new Error(`パスワードを変更できませんでした：${error.message}`);
 }
 
 export async function deleteAccount(password: string): Promise<void> {

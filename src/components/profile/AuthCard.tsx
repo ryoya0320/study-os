@@ -5,10 +5,12 @@ import {
   getCurrentAuthUser,
   isSupabaseConfigured,
   resendConfirmationEmail,
+  sendPasswordResetEmail,
   signIn,
   signOut,
   signUp,
   subscribeAuthUser,
+  updatePassword,
   validateCredentials,
   type AuthUserSummary
 } from "../../services";
@@ -28,6 +30,8 @@ export function AuthCard() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [recovery, setRecovery] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
 
   useEffect(() => {
     let mounted = true;
@@ -47,8 +51,13 @@ export function AuthCard() {
       .finally(() => {
         if (mounted) setLoading(false);
       });
-    const unsubscribe = subscribeAuthUser((current) => {
-      if (mounted) setUser(current);
+    const unsubscribe = subscribeAuthUser((current, event) => {
+      if (!mounted) return;
+      setUser(current);
+      if (event === "PASSWORD_RECOVERY") {
+        setRecovery(true);
+        setMessage("新しいパスワードを設定してください。");
+      }
     });
     return () => {
       mounted = false;
@@ -108,6 +117,38 @@ export function AuthCard() {
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "確認メールの再送に失敗しました。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const requestPasswordReset = async () => {
+    setMessage("");
+    setError("");
+    setBusy(true);
+    try {
+      await sendPasswordResetEmail(email);
+      setMessage(
+        "パスワード再設定メールを送りました。メール内のリンクを開くと、新しいパスワードを設定できます。迷惑メール・プロモーションも確認してください。"
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "再設定メールの送信に失敗しました。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveNewPassword = async () => {
+    setMessage("");
+    setError("");
+    setBusy(true);
+    try {
+      await updatePassword(newPassword);
+      setNewPassword("");
+      setRecovery(false);
+      setMessage("パスワードを変更しました。次回から新しいパスワードでログインできます。");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "パスワード変更に失敗しました。");
     } finally {
       setBusy(false);
     }
@@ -178,6 +219,26 @@ export function AuthCard() {
           <p className="break-all rounded-2xl bg-blue-50 p-4 font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
             {user.email || "メールアドレス未取得"}
           </p>
+          {recovery ? (
+            <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/30">
+              <h3 className="font-black">新しいパスワード</h3>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                className={inputClass}
+                placeholder="8文字以上"
+              />
+              <Button
+                className="mt-3"
+                onClick={() => void saveNewPassword()}
+                disabled={busy || newPassword.length < 8}
+              >
+                {busy ? "変更中…" : "パスワードを変更"}
+              </Button>
+            </div>
+          ) : null}
           <Button className="mt-4" variant="secondary" onClick={logout} disabled={busy}>
             {busy ? "処理中…" : "ログアウト"}
           </Button>
@@ -301,8 +362,15 @@ export function AuthCard() {
             >
               確認メールが来ない場合は再送
             </Button>
+            <Button
+              variant="secondary"
+              onClick={() => void requestPasswordReset()}
+              disabled={busy || loading || !email.trim()}
+            >
+              パスワードを忘れた場合は再設定メールを送る
+            </Button>
             <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
-              再送はメールアドレス欄だけ入力すれば押せます。短時間に何度も押すと送信制限にかかる場合があります。
+              再送・再設定はメールアドレス欄だけ入力すれば押せます。短時間に何度も押すと送信制限にかかる場合があります。
             </p>
           </div>
         </div>
