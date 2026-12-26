@@ -133,8 +133,96 @@ function relatedQuestionsFor(input: string): Question[] {
     .map((item) => item.question);
 }
 
+function schoolConsultation(input: string): TutorResult | null {
+  const match = input.match(/([^\s、。・「」『』()（）?？!！]{2,30}?(?:高等学校|高校))/);
+  const asksAboutSchool =
+    /行こう|行きたい|志望|進学|受験|どう思|どう？|どうですか|について|教えて|向いて|合って/.test(input);
+  if (!match || !asksAboutSchool) return null;
+
+  const schoolName = match[1].replace(/^(?:埼玉県立|県立|私立|国立)/, "");
+  const typeGuides: { keywords: string[]; label: string; strengths: string; caution: string }[] = [
+    {
+      keywords: ["商業", "ビジネス"],
+      label: "商業系",
+      strengths: "簿記・情報処理・ビジネス系の資格や実務を学び、進学にも就職にも活かしやすい",
+      caution: "普通科より商業科目と資格勉強の比重が大きい"
+    },
+    {
+      keywords: ["工業", "技術", "工科"],
+      label: "工業系",
+      strengths: "機械・電気・建築・情報などの専門技術や資格を学び、就職や専門進学に活かしやすい",
+      caution: "学科によって学ぶ内容が大きく違うため、希望する分野と合うか確認が必要"
+    },
+    {
+      keywords: ["農業", "農芸", "園芸"],
+      label: "農業系",
+      strengths: "栽培・食品・環境などを実習中心に学び、専門進学や関連分野への就職に活かしやすい",
+      caution: "実習や屋外活動が多い場合があるため、作業内容と通学条件の確認が必要"
+    },
+    {
+      keywords: ["総合"],
+      label: "総合学科系",
+      strengths: "幅広い選択科目から進路に合わせて学び方を組み立てやすい",
+      caution: "自由度が高い分、自分で科目選択と進路計画を考える力が必要"
+    },
+    {
+      keywords: ["国際", "外国語"],
+      label: "国際・外国語系",
+      strengths: "語学や国際理解を重点的に学び、語学系進学や留学につなげやすい",
+      caution: "英語以外の普通科目も必要で、留学費用や選抜方法は学校ごとに確認が必要"
+    },
+    {
+      keywords: ["理数", "科学"],
+      label: "理数系",
+      strengths: "数学・理科を重点的に学び、理工系大学への進学につなげやすい",
+      caution: "理数科目の進度や課題量が合うか確認が必要"
+    },
+    {
+      keywords: ["芸術", "美術", "音楽"],
+      label: "芸術系",
+      strengths: "専門実技を継続して伸ばし、芸術系進学につなげやすい",
+      caution: "実技試験や作品準備が必要な場合があり、普通科目との両立も必要"
+    },
+    {
+      keywords: ["体育", "スポーツ"],
+      label: "体育・スポーツ系",
+      strengths: "競技やスポーツ科学を重点的に学び、体育系進学や競技継続につなげやすい",
+      caution: "競技実績・実技・部活動の負担と、けがをした時の進路も確認が必要"
+    },
+    {
+      keywords: ["福祉", "看護"],
+      label: "福祉・看護系",
+      strengths: "専門知識と実習を通じて、関連分野への進学や資格取得につなげやすい",
+      caution: "実習先・資格取得までの年数・進学先を事前に確認が必要"
+    }
+  ];
+  const typeGuide = typeGuides.find((item) =>
+    item.keywords.some((keyword) => schoolName.includes(keyword))
+  );
+
+  return {
+    title: `${schoolName}を選ぶ前に確認したいこと`,
+    body: [
+      typeGuide
+        ? `${schoolName}は学校名から${typeGuide.label}の特色が考えられます。一般的には、${typeGuide.strengths}のが強みです。`
+        : `${schoolName}の学科や校風は学校名だけでは断定できません。普通科か専門学科か、卒業後に大学・専門学校・就職のどれへ進む生徒が多いかを最初に確認しましょう。`,
+      typeGuide
+        ? `注意点は、${typeGuide.caution}ことです。興味が続く内容かどうかが大事です。`
+        : "普通科なら大学進学の選択肢を広く残しやすく、専門学科なら資格や専門技術を高校で学べます。どちらが上ではなく、卒業後に使いたい力で比べましょう。",
+      "候補として残すかは、通学時間、入りたい部活、授業の進度、説明会で感じた校風、卒業後の進路、学費や制服・教材費を、他の候補校と同じ項目で比べて決めましょう。",
+      "偏差値、倍率、入試日程、選抜基準は年度で変わり、端末内ガイドだけでは断定しません。学校と都道府県・入試実施校の公式ページで最新情報を確認してください。",
+      "次に、卒業後は大学・専門学校・就職のどれを考えているか、得意科目、通学時間、入りたい部活を教えてくれると、合うかどうかをさらに絞って整理できます。"
+    ],
+    relatedQuestions: []
+  };
+}
+
 export function answerWithLocalTutor(input: string): TutorResult {
   const trimmed = input.trim();
+  const isKumagayaCommercial = /熊谷商業|熊商/.test(trimmed);
+  const schoolResult = isKumagayaCommercial ? null : schoolConsultation(trimmed);
+  if (schoolResult) return schoolResult;
+
   const guide = topicGuides.find((item) =>
     item.keywords.some((keyword) => trimmed.toLowerCase().includes(keyword.toLowerCase()))
   );

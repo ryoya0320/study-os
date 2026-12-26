@@ -158,3 +158,18 @@ describe("Phase 3: ショートカット・モバイル・週次レビュー", (
     expect(updated[0]).toMatchObject({ achievements: "数学40問", focusSubject: "math", createdAt: 1000, updatedAt: 2000 });
   });
 });
+
+import { answerWithLocalTutor } from "../src/lib/localTutor";
+
+describe("AI先生の高校相談", () => {
+  it("熊谷商業以外の高校名でも学校の種類に合わせて答える", () => {
+    const industrial = answerWithLocalTutor("熊谷工業高校に行こうと思うんだけどどう？");
+    expect(industrial.title).toContain("熊谷工業高校");
+    expect(industrial.body.join(" ")).toContain("工業系");
+    expect(industrial.body.join(" ")).toContain("公式ページ");
+
+    const general = answerWithLocalTutor("深谷第一高校を志望してるけど向いてる？");
+    expect(general.title).toContain("深谷第一高校");
+    expect(general.body.join(" ")).toContain("学校名だけでは断定できません");
+  });
+});
