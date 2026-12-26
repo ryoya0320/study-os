@@ -123,6 +123,15 @@ export async function updatePassword(password: string): Promise<void> {
   if (error) throw new Error(`パスワードを変更できませんでした：${error.message}`);
 }
 
+export async function resetPasswordWithCode(code: string, password: string): Promise<void> {
+  if (password.length < 8) throw new Error("パスワードは8文字以上にしてください。");
+  const client = requireClient();
+  const { data, error } = await client.functions.invoke("reset-password-once", {
+    body: { code: code.trim(), password }
+  });
+  if (error || !data?.ok) throw new Error("再設定コードが違うか、まだ準備中です。");
+}
+
 export async function deleteAccount(password: string): Promise<void> {
   const client = requireClient();
   const {
