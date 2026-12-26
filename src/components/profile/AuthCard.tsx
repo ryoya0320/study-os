@@ -3,6 +3,7 @@ import { Button, Card } from "../common";
 import {
   getCurrentAuthUser,
   isSupabaseConfigured,
+  resendConfirmationEmail,
   signIn,
   signOut,
   signUp,
@@ -83,6 +84,26 @@ export function AuthCard() {
       setPassword("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "認証処理に失敗しました。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resendConfirmation = async () => {
+    setMessage("");
+    setError("");
+    if (!isSupabaseConfigured) {
+      setError("Supabase接続待ちのため、確認メールを再送できません。");
+      return;
+    }
+    setBusy(true);
+    try {
+      await resendConfirmationEmail(email);
+      setMessage(
+        "確認メールを再送しました。数分待って、受信トレイだけでなく迷惑メール・プロモーションも確認してください。届かない場合は、登録したメールアドレスが合っているか確認してください。"
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "確認メールの再送に失敗しました。");
     } finally {
       setBusy(false);
     }
@@ -190,6 +211,16 @@ export function AuthCard() {
             <Button onClick={() => void submit()} disabled={busy || loading}>
               {busy ? "処理中…" : mode === "login" ? "ログインする" : "登録する"}
             </Button>
+            <Button
+              variant="secondary"
+              onClick={() => void resendConfirmation()}
+              disabled={busy || loading || !email.trim()}
+            >
+              確認メールが来ない場合は再送
+            </Button>
+            <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
+              再送はメールアドレス欄だけ入力すれば押せます。短時間に何度も押すと送信制限にかかる場合があります。
+            </p>
           </div>
         </div>
       )}

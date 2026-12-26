@@ -84,6 +84,19 @@ export async function signUp(
   };
 }
 
+export async function resendConfirmationEmail(email: string): Promise<void> {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    throw new Error("メールアドレスの形式を確認してください。");
+  }
+  const client = requireClient();
+  const { error } = await client.auth.resend({
+    type: "signup",
+    email: email.trim(),
+    options: { emailRedirectTo: getEmailRedirectUrl(window.location) }
+  });
+  if (error) throw new Error(`確認メールを再送できませんでした：${error.message}`);
+}
+
 export async function signOut(): Promise<void> {
   const client = requireClient();
   const { error } = await client.auth.signOut();
