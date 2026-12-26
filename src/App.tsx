@@ -10,6 +10,7 @@ import {
   PWA_UPDATE_EVENT
 } from "./services/pwa";
 import { loadFlashcards, STORAGE_PROBLEM_EVENT, type StorageProblem } from "./services/storage";
+import { subscribeAuthUser } from "./services/auth";
 import { dueReviewCount, shouldHandleShortcut } from "./lib/improvements";
 import { navigate, useHashRoute, useStudyProgress, useTheme } from "./hooks";
 const AI = lazy(() => import("./pages/AI").then((module) => ({ default: module.AI })));
@@ -49,6 +50,17 @@ export default function App() {
   const [storageProblem, setStorageProblem] = useState("");
   const [online, setOnline] = useState(() => navigator.onLine);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+
+  useEffect(
+    () =>
+      subscribeAuthUser((_user, event) => {
+        if (event === "PASSWORD_RECOVERY") {
+          sessionStorage.setItem("study-os:password-recovery", "1");
+          navigate("/profile");
+        }
+      }),
+    []
+  );
 
   useEffect(() => {
     if (!storageProblem) return;

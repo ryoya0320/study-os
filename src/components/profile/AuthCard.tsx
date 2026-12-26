@@ -30,7 +30,9 @@ export function AuthCard() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState("");
-  const [recovery, setRecovery] = useState(false);
+  const [recovery, setRecovery] = useState(
+    () => sessionStorage.getItem("study-os:password-recovery") === "1"
+  );
   const [newPassword, setNewPassword] = useState("");
 
   useEffect(() => {
@@ -55,6 +57,7 @@ export function AuthCard() {
       if (!mounted) return;
       setUser(current);
       if (event === "PASSWORD_RECOVERY") {
+        sessionStorage.setItem("study-os:password-recovery", "1");
         setRecovery(true);
         setMessage("新しいパスワードを設定してください。");
       }
@@ -144,6 +147,7 @@ export function AuthCard() {
     setBusy(true);
     try {
       await updatePassword(newPassword);
+      sessionStorage.removeItem("study-os:password-recovery");
       setNewPassword("");
       setRecovery(false);
       setMessage("パスワードを変更しました。次回から新しいパスワードでログインできます。");
@@ -219,9 +223,9 @@ export function AuthCard() {
           <p className="break-all rounded-2xl bg-blue-50 p-4 font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
             {user.email || "メールアドレス未取得"}
           </p>
-          {recovery ? (
+          {true ? (
             <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/30">
-              <h3 className="font-black">新しいパスワード</h3>
+              <h3 className="font-black">{recovery ? "新しいパスワード" : "パスワード変更"}</h3>
               <input
                 type="password"
                 autoComplete="new-password"
