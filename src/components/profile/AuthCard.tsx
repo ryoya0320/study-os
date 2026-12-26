@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Card } from "../common";
 import {
+  deleteAccount,
   getCurrentAuthUser,
   isSupabaseConfigured,
   resendConfirmationEmail,
@@ -24,6 +25,9 @@ export function AuthCard() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
 
   useEffect(() => {
     let mounted = true;
@@ -109,6 +113,28 @@ export function AuthCard() {
     }
   };
 
+  const removeAccount = async () => {
+    setMessage("");
+    setError("");
+    if (deleteConfirm !== "削除") {
+      setError("確認欄に「削除」と入力してください。");
+      return;
+    }
+    setBusy(true);
+    try {
+      await deleteAccount(deletePassword);
+      setUser(null);
+      setDeleteOpen(false);
+      setDeletePassword("");
+      setDeleteConfirm("");
+      setMessage("アカウントを削除しました。端末内のゲスト学習記録は残っています。");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "アカウント削除に失敗しました。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const logout = async () => {
     setBusy(true);
     setMessage("");
@@ -155,6 +181,63 @@ export function AuthCard() {
           <Button className="mt-4" variant="secondary" onClick={logout} disabled={busy}>
             {busy ? "処理中…" : "ログアウト"}
           </Button>
+          <div className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-900 dark:bg-rose-950/30">
+            <h3 className="font-black text-rose-900 dark:text-rose-100">アカウント削除</h3>
+            <p className="mt-2 text-sm leading-6 text-rose-800 dark:text-rose-200">
+              Supabase上のログインアカウントと、紐づくクラウドデータを削除します。元に戻せません。端末内のゲスト学習記録は残ります。
+            </p>
+            {!deleteOpen ? (
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(true)}
+                className="mt-3 min-h-11 rounded-full bg-rose-600 px-4 py-2 text-sm font-black text-white"
+              >
+                アカウントを削除する
+              </button>
+            ) : (
+              <div className="mt-4 grid gap-3">
+                <label className="block">
+                  <span className="text-sm font-black">現在のパスワード</span>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={deletePassword}
+                    onChange={(event) => setDeletePassword(event.target.value)}
+                    className={inputClass}
+                    placeholder="パスワード"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-black">確認のため「削除」と入力</span>
+                  <input
+                    type="text"
+                    value={deleteConfirm}
+                    onChange={(event) => setDeleteConfirm(event.target.value)}
+                    className={inputClass}
+                    placeholder="削除"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void removeAccount()}
+                    disabled={busy || !deletePassword || deleteConfirm !== "削除"}
+                    className="min-h-11 rounded-full bg-rose-600 px-4 py-2 text-sm font-black text-white disabled:opacity-50"
+                  >
+                    {busy ? "削除中…" : "完全に削除"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteOpen(false)}
+                    disabled={busy}
+                    className="min-h-11 rounded-full bg-white px-4 py-2 text-sm font-black text-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  >
+                    キャンセル
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         <div className="mt-5">

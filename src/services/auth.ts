@@ -97,6 +97,32 @@ export async function resendConfirmationEmail(email: string): Promise<void> {
   if (error) throw new Error(`確認メールを再送できませんでした：${error.message}`);
 }
 
+export async function deleteAccount(password: string): Promise<void> {
+  const client = requireClient();
+  const {
+    data: { user },
+    error: userError
+  } = await client.auth.getUser();
+  if (userError || !user?.email) throw new Error("ログイン状態を確認できませんでした。");
+
+  const { error: reauthError } = await client.auth.signInWithPassword({
+    email: user.email,
+    password
+  });
+  if (reauthError) throw new Error("パスワードが正しくありません。");
+
+  const { data, error } = await client.functions.invoke("delete-account", {
+    body: { confirm: "DELETE_ACCOUNT" }
+  });
+  if (error) {
+    throw new Error(
+      "アカウント削除を実行できませんでした。削除用Edge Functionのデプロイ後に再試行してください。"
+    );
+  }
+  if (!data?.ok) throw new Error("アカウント削除の結果を確認できませんでした。");
+  await client.auth.signOut();
+}
+
 export async function signOut(): Promise<void> {
   const client = requireClient();
   const { error } = await client.auth.signOut();
