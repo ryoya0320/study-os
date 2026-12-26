@@ -5,7 +5,6 @@ import {
   getCurrentAuthUser,
   isSupabaseConfigured,
   resendConfirmationEmail,
-  resetPasswordWithCode,
   sendPasswordResetEmail,
   signIn,
   signOut,
@@ -35,7 +34,6 @@ export function AuthCard() {
     () => sessionStorage.getItem("study-os:password-recovery") === "1"
   );
   const [newPassword, setNewPassword] = useState("");
-  const [resetCode, setResetCode] = useState("");
 
   useEffect(() => {
     let mounted = true;
@@ -153,22 +151,6 @@ export function AuthCard() {
       setNewPassword("");
       setRecovery(false);
       setMessage("パスワードを変更しました。次回から新しいパスワードでログインできます。");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "パスワード変更に失敗しました。");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const resetWithCode = async () => {
-    setMessage("");
-    setError("");
-    setBusy(true);
-    try {
-      await resetPasswordWithCode(resetCode, newPassword);
-      setResetCode("");
-      setNewPassword("");
-      setMessage("パスワードを変更しました。新しいパスワードでログインしてください。");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "パスワード変更に失敗しました。");
     } finally {
@@ -394,32 +376,6 @@ export function AuthCard() {
             <p className="text-sm leading-6 text-slate-500 dark:text-slate-400">
               再送・再設定はメールアドレス欄だけ入力すれば押せます。短時間に何度も押すと送信制限にかかる場合があります。
             </p>
-            <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/30">
-              <h3 className="font-black">再設定コードで変更</h3>
-              <input
-                type="text"
-                autoComplete="one-time-code"
-                value={resetCode}
-                onChange={(event) => setResetCode(event.target.value)}
-                className={inputClass}
-                placeholder="再設定コード"
-              />
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-                className={inputClass}
-                placeholder="新しいパスワード（8文字以上）"
-              />
-              <Button
-                className="mt-3"
-                onClick={() => void resetWithCode()}
-                disabled={busy || !resetCode.trim() || newPassword.length < 8}
-              >
-                {busy ? "変更中…" : "コードでパスワードを変更"}
-              </Button>
-            </div>
           </div>
         </div>
       )}
