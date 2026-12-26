@@ -3,7 +3,8 @@ import { Button, Card, EmptyState, LocalImagePicker, ProgressBar } from "../comm
 import {
   canConvertQuestion,
   difficultyLabels,
-  classifyFlashcard,
+  rateFlashcard,
+  SRS_RATING_LABELS,
   convertQuestion,
   filterNotes,
   isShortAnswerCorrect,
@@ -30,6 +31,7 @@ import type {
   MockSessionSnapshot,
   Question,
   StudyNote,
+  SrsRating,
   SubjectId
 } from "../../types";
 import { createId, formatClock, percent, shuffle } from "../../utils";
@@ -776,13 +778,13 @@ export function FlashcardsPanel({
         .filter((card) => subject === "all" || card.subject === subject)
         .filter((card) => {
         if (status === "all") return true;
-        if (status === "due") return card.dueAt !== null && card.dueAt <= Date.now();
+        if (status === "due") { const due = card.nextReviewAt ?? card.dueAt; return due !== null && due !== undefined && due <= Date.now(); }
         return card.status === status;
       }),
     [cards, deck, subject, status]
   );
   const mastered = cards.filter((card) => card.status === "mastered").length;
-  const due = cards.filter((card) => card.dueAt !== null && card.dueAt <= Date.now()).length;
+  const due = cards.filter((card) => { const dueAt = card.nextReviewAt ?? card.dueAt; return dueAt !== null && dueAt !== undefined && dueAt <= Date.now(); }).length;
 
   const start = () => {
     const picked = pickFlashcards(filtered, 20);
@@ -879,8 +881,8 @@ export function FlashcardsPanel({
       );
     }
     const card = queue[index];
-    const classify = (nextStatus: Exclude<FlashcardStatus, "new">) => {
-      const updated = classifyFlashcard(card, nextStatus);
+    const classify = (rating: SrsRating) => {
+      const updated = rateFlashcard(card, rating);
       setCards((current) => current.map((item) => (item.id === card.id ? updated : item)));
       onReview(card.id, updated.reviews);
       setFlipped(false);
@@ -931,14 +933,17 @@ export function FlashcardsPanel({
           </Button>
         </div>
         {flipped ? (
-          <div className="mt-5 grid grid-cols-3 gap-2">
-            <Button variant="danger" onClick={() => classify("weak")}>
-              苦手
-            </Button>
-            <Button variant="secondary" onClick={() => classify("learning")}>
-              まだ
-            </Button>
-            <Button onClick={() => classify("mastered")}>覚えた</Button>
+          <div className="sticky bottom-24 z-10 mt-5 grid grid-cols-2 gap-2 rounded-3xl bg-white/95 p-2 shadow-lg ring-1 ring-blue-100 dark:bg-slate-900/95 dark:ring-slate-800 sm:grid-cols-4 lg:bottom-4">
+            {(["again", "hard", "good", "easy"] as SrsRating[]).map((rating) => (
+              <Button
+                key={rating}
+                variant={rating === "again" ? "danger" : rating === "good" || rating === "easy" ? "primary" : "secondary"}
+                className="min-h-12 px-2"
+                onClick={() => classify(rating)}
+              >
+                {SRS_RATING_LABELS[rating]}
+              </Button>
+            ))}
           </div>
         ) : (
           <p className="mt-4 text-sm font-semibold text-slate-500 dark:text-slate-400">
@@ -961,7 +966,7 @@ export function FlashcardsPanel({
             </p>
           </div>
           <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-black text-brand-700 dark:bg-blue-950 dark:text-blue-200">
-            覚えた {mastered}/{cards.length}・期限 {due}
+            覚えた {mastered}/{cards.length}・今日の復習 {due}枚
           </span>
         </div>
         <div className="mt-4">

@@ -1,3 +1,5 @@
+export type SrsRating = "again" | "hard" | "good" | "easy";
+
 export type SubjectId = "japanese" | "math" | "english" | "science" | "social";
 
 export type LegacyQuestionRow = readonly [
@@ -41,6 +43,9 @@ export interface QuestionRecord {
   level: number;
   lastWrong: boolean;
   dueAt: number | null;
+  /** SRSの次回時刻。旧データではdueAtから移行する。 */
+  nextReviewAt?: number | null;
+  lastRating?: SrsRating;
   lastAnsweredAt: number | null;
 }
 
@@ -86,6 +91,7 @@ export interface StudyTask {
   repeatUntil?: string;
   plannedMinutes?: number;
   doneDates?: string[];
+  isSample?: boolean;
 }
 
 export type RouteName =
@@ -112,7 +118,7 @@ export interface Flashcard {
   front: string;
   back: string;
   explanation: string;
-  source: "zero-study-v1" | "custom" | "study-os-deck";
+  source: "zero-study-v1" | "custom" | "study-os-deck" | "sample";
   deckId?: string;
   deckName?: string;
   reading?: string;
@@ -120,6 +126,8 @@ export interface Flashcard {
   level: number;
   reviews: number;
   dueAt: number | null;
+  nextReviewAt?: number | null;
+  lastRating?: SrsRating;
   lastReviewedAt: number | null;
   createdAt: number;
   updatedAt: number;
@@ -284,8 +292,38 @@ export interface TutorHistoryEntry {
   error?: string;
 }
 
+export interface StudyLog {
+  id: string;
+  subjectId: SubjectId | "other";
+  taskId?: string;
+  durationSec: number;
+  startedAt?: number;
+  completedAt: number;
+  source: "pomodoro" | "timer" | "sample";
+  isSample?: boolean;
+}
+
+export interface WeeklyReview {
+  id: string;
+  weekStart: string;
+  achievements: string;
+  blockers: string;
+  focusSubject: SubjectId | "other";
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SampleDataState {
+  insertedAt: number;
+  taskIds: string[];
+  cardIds: string[];
+  noteIds: string[];
+  logIds: string[];
+  dayContributions: Record<string, { solved: number; correct: number; studySeconds: number; subjectSeconds: Partial<Record<SubjectId | "other", number>> }>;
+}
+
 export interface LocalExtras {
-  version: 1;
+  version: 2;
   favoriteQuestionIds: string[];
   bookmarkedQuestionIds: string[];
   explanationRatings: Record<string, 1 | -1>;
@@ -302,4 +340,8 @@ export interface LocalExtras {
   mockSession: MockSessionSnapshot | null;
   tutorHistory: TutorHistoryEntry[];
   seenCelebrations: string[];
+  studyLogs: StudyLog[];
+  weeklyReviews: WeeklyReview[];
+  sampleData: SampleDataState | null;
+  onboardingDismissed: boolean;
 }

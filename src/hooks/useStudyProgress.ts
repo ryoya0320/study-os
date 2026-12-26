@@ -117,11 +117,32 @@ export function useStudyProgress() {
     );
   }, []);
 
-  const addSeconds = useCallback((seconds: number, subject: SubjectId | "other" = "other") => {
+  const addSeconds = useCallback((
+    seconds: number,
+    subject: SubjectId | "other" = "other",
+    options: { taskId?: string; source?: "pomodoro" | "timer"; startedAt?: number } = {}
+  ) => {
     if (seconds <= 0) return;
-    setStudyState((current) => addStudySeconds(current, seconds, subject));
+    const durationSec = Math.floor(seconds);
+    const extras = loadExtras();
+    saveExtras({
+      ...extras,
+      studyLogs: [
+        ...extras.studyLogs.slice(-1999),
+        {
+          id: createId("study-log"),
+          subjectId: subject,
+          taskId: options.taskId || undefined,
+          durationSec,
+          startedAt: options.startedAt,
+          completedAt: Date.now(),
+          source: options.source ?? "timer"
+        }
+      ]
+    });
+    setStudyState((current) => addStudySeconds(current, durationSec, subject));
     setGamification((current) =>
-      awardXp(current, createId("timer"), "study-timer", Math.min(20, Math.floor(seconds / 60)))
+      awardXp(current, createId("timer"), "study-timer", Math.min(20, Math.floor(durationSec / 60)))
     );
   }, []);
 

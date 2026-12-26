@@ -5,7 +5,7 @@ import { subjects } from "./subjects";
 
 export function isReviewDue(question: Question, state: StudyState, now = Date.now()): boolean {
   const record = state.answers[question.id];
-  return Boolean(record && record.attempts > 0 && (record.lastWrong || (record.dueAt !== null && record.dueAt <= now)));
+  return Boolean(record && record.attempts > 0 && (record.lastWrong || ((record.nextReviewAt ?? record.dueAt) !== null && (record.nextReviewAt ?? record.dueAt)! <= now)));
 }
 
 export function reviewQuestions(state: StudyState): Question[] {

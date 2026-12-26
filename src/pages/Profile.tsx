@@ -121,8 +121,8 @@ export function Profile({
       setProfile(loadProfile());
       onDataChanged();
       setMessage("バックアップを読み込みました。");
-    } catch {
-      setMessage("読み込めませんでした。Study OSのバックアップJSONをそのまま貼り付けてください。");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "読み込めませんでした。Study OSのバックアップJSONをそのまま貼り付けてください。");
     }
   };
 

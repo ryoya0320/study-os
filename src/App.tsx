@@ -9,7 +9,8 @@ import {
   PWA_INSTALL_EVENT,
   PWA_UPDATE_EVENT
 } from "./services/pwa";
-import { STORAGE_PROBLEM_EVENT, type StorageProblem } from "./services/storage";
+import { loadFlashcards, STORAGE_PROBLEM_EVENT, type StorageProblem } from "./services/storage";
+import { dueReviewCount, shouldHandleShortcut } from "./lib/improvements";
 import { navigate, useHashRoute, useStudyProgress, useTheme } from "./hooks";
 const AI = lazy(() => import("./pages/AI").then((module) => ({ default: module.AI })));
 const Community = lazy(() => import("./pages/Community").then((module) => ({ default: module.Community })));
@@ -47,6 +48,13 @@ export default function App() {
   );
   const [storageProblem, setStorageProblem] = useState("");
   const [online, setOnline] = useState(() => navigator.onLine);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+
+  useEffect(() => {
+    if (!storageProblem) return;
+    const id = window.setTimeout(() => setStorageProblem(""), 10000);
+    return () => window.clearTimeout(id);
+  }, [storageProblem]);
 
   useEffect(() => {
     const onUpdate = () => setUpdateReady(true);
@@ -71,6 +79,38 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (shortcutHelpOpen) {
+        if (event.key === "Escape") setShortcutHelpOpen(false);
+        return;
+      }
+      if (!shouldHandleShortcut(event)) return;
+      const key = event.key.toLowerCase();
+      const routes = ["/", "/learning", "/ai", "/schedule", "/community", "/profile"];
+      if (key === "?") {
+        event.preventDefault();
+        setShortcutHelpOpen(true);
+      } else if (/^[1-6]$/.test(key)) {
+        event.preventDefault();
+        navigate(routes[Number(key) - 1]);
+      } else if (key === "r") {
+        event.preventDefault();
+        navigate("/learning?mode=review");
+      } else if (key === "n") {
+        event.preventDefault();
+        navigate("/schedule");
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent("study-os:focus-task")), 80);
+      } else if (key === "t") {
+        event.preventDefault();
+        navigate("/schedule");
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent("study-os:toggle-timer")), 80);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [shortcutHelpOpen]);
+
   const dismissInstallGuide = () => {
     localStorage.setItem("study-os:install-guide-dismissed", "1");
     setInstallDismissed(true);
@@ -88,6 +128,8 @@ export default function App() {
     addSeconds,
     reload
   } = useStudyProgress();
+
+  const reviewBadge = dueReviewCount(studyState, loadFlashcards()).total;
 
   const page = (() => {
     switch (route.name) {
@@ -121,7 +163,7 @@ export default function App() {
         return <AdminHome />;
       case "home":
       default:
-        return <Home studyState={studyState} gamification={gamification} onClaimMission={claimMission} />;
+        return <Home studyState={studyState} gamification={gamification} onClaimMission={claimMission} onDataChanged={reload} />;
     }
   })();
 
@@ -161,7 +203,12 @@ export default function App() {
                   }`}
                 >
                   <Icon name={item.icon} />
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {item.route === "learning" && reviewBadge > 0 ? (
+                    <span className="rounded-full bg-rose-500 px-2 py-0.5 text-xs font-black text-white" aria-label={`今日の復習${reviewBadge}件`}>
+                      {reviewBadge}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}
@@ -199,6 +246,15 @@ export default function App() {
               <p className="hidden text-sm font-bold text-slate-500 dark:text-slate-400 lg:block">
                 課金なしで学べる総合学習プラットフォーム
               </p>
+              <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShortcutHelpOpen(true)}
+                className="hidden min-h-10 rounded-full border border-blue-200 bg-white px-3 py-2 text-sm font-black text-slate-700 transition hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:inline-flex"
+                aria-label="キーボードショートカットのヘルプ"
+              >
+                ? キー
+              </button>
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -208,6 +264,7 @@ export default function App() {
                 <Icon name={theme === "dark" ? "sun" : "moon"} className="h-4 w-4" />
                 {theme === "dark" ? "ライト" : "ダーク"}
               </button>
+              </div>
             </div>
           </header>
 
@@ -226,18 +283,6 @@ export default function App() {
                   className="min-h-11 rounded-2xl bg-white px-4 py-2.5 text-sm font-black text-blue-700"
                 >
                   更新する
-                </button>
-              </div>
-            ) : null}
-            {storageProblem ? (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-amber-50 p-4 dark:bg-amber-950/40" role="alert">
-                <p className="min-w-0 flex-1 font-bold leading-7 text-amber-900 dark:text-amber-100">{storageProblem}</p>
-                <button
-                  type="button"
-                  onClick={() => setStorageProblem("")}
-                  className="min-h-11 rounded-2xl border border-amber-300 bg-white px-4 py-2.5 text-sm font-black text-amber-800 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200"
-                >
-                  閉じる
                 </button>
               </div>
             ) : null}
@@ -287,6 +332,48 @@ export default function App() {
         </div>
       </div>
 
+      {shortcutHelpOpen ? (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="shortcut-title">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl dark:bg-slate-900">
+            <h2 id="shortcut-title" className="text-xl font-black">キーボードショートカット</h2>
+            <dl className="mt-4 space-y-3 font-semibold leading-7">
+              <div className="flex justify-between gap-4"><dt>画面切替</dt><dd>1〜6</dd></div>
+              <div className="flex justify-between gap-4"><dt>予定追加へ移動</dt><dd>N</dd></div>
+              <div className="flex justify-between gap-4"><dt>タイマー開始／一時停止</dt><dd>T</dd></div>
+              <div className="flex justify-between gap-4"><dt>今日の復習</dt><dd>R</dd></div>
+              <div className="flex justify-between gap-4"><dt>このヘルプ</dt><dd>?</dd></div>
+            </dl>
+            <p className="mt-4 text-sm leading-6 text-slate-500 dark:text-slate-400">入力中、修飾キー併用時、ダイアログ表示中は誤爆防止のため無効です。</p>
+            <button type="button" autoFocus onClick={() => setShortcutHelpOpen(false)} className="mt-5 min-h-11 w-full rounded-2xl bg-brand-600 px-4 py-2.5 font-black text-white">閉じる（Esc）</button>
+          </div>
+        </div>
+      ) : null}
+
+      {storageProblem ? (
+        <div
+          className="fixed inset-x-3 bottom-24 z-50 mx-auto flex max-w-xl flex-wrap items-center gap-3 rounded-3xl bg-amber-50 p-4 shadow-xl ring-1 ring-amber-200 dark:bg-amber-950 dark:ring-amber-800 lg:bottom-6"
+          role="alert"
+          aria-live="assertive"
+        >
+          <p className="min-w-0 flex-1 font-bold leading-6 text-amber-950 dark:text-amber-100">{storageProblem}</p>
+          <button
+            type="button"
+            onClick={() => { setStorageProblem(""); navigate("/profile"); }}
+            className="min-h-11 rounded-2xl bg-amber-600 px-3 py-2 text-sm font-black text-white"
+          >
+            バックアップへ
+          </button>
+          <button
+            type="button"
+            onClick={() => setStorageProblem("")}
+            className="min-h-11 rounded-2xl border border-amber-300 bg-white px-3 py-2 text-sm font-black text-amber-900 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-100"
+            aria-label="保存エラーの通知を閉じる"
+          >
+            閉じる
+          </button>
+        </div>
+      ) : null}
+
       <nav
         className="fixed inset-x-0 bottom-0 z-40 border-t border-blue-100 bg-white/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur dark:border-slate-800 dark:bg-slate-950/95 lg:hidden"
         aria-label="メインメニュー"
@@ -306,7 +393,14 @@ export default function App() {
                     : "text-slate-500 dark:text-slate-400"
                 }`}
               >
-                <Icon name={item.icon} className="h-5 w-5" />
+                <span className="relative">
+                  <Icon name={item.icon} className="h-5 w-5" />
+                  {item.route === "learning" && reviewBadge > 0 ? (
+                    <span className="absolute -right-4 -top-2 min-w-5 rounded-full bg-rose-500 px-1 text-[10px] font-black leading-5 text-white" aria-label={`今日の復習${reviewBadge}件`}>
+                      {reviewBadge}
+                    </span>
+                  ) : null}
+                </span>
                 <span className="leading-none">
                   {item.label
                     .replace("AI家庭教師", "AI先生")

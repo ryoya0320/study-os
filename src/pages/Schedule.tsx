@@ -5,9 +5,13 @@ import {
   addDays,
   expandTasks,
   nextPomodoro,
+  milestonePace,
   parseDateKey,
   planVsActual,
   subjects,
+  summarizeStudyLogs,
+  upsertWeeklyReview,
+  weekStartKey,
   type PomodoroPhase,
   type TaskOccurrence
 } from "../lib";
@@ -47,7 +51,11 @@ export function Schedule({
   onAddStudySeconds
 }: {
   studyState: StudyState;
-  onAddStudySeconds: (seconds: number, subject?: SubjectId | "other") => void;
+  onAddStudySeconds: (
+    seconds: number,
+    subject?: SubjectId | "other",
+    options?: { taskId?: string; source?: "pomodoro" | "timer"; startedAt?: number }
+  ) => void;
 }) {
   const [tasks, setTasks] = useState<StudyTask[]>(() => loadTasks());
   const [view, setView] = useState<ViewMode>("week");
@@ -61,9 +69,14 @@ export function Schedule({
   const [plannedMinutes, setPlannedMinutes] = useState("30");
   const [message, setMessage] = useState("");
   const [extras, setExtras] = useState(() => loadExtras());
+  const [weeklyAchievements, setWeeklyAchievements] = useState("");
+  const [weeklyBlockers, setWeeklyBlockers] = useState("");
+  const [weeklyFocus, setWeeklyFocus] = useState<SubjectId | "other">("math");
+  const taskTitleRef = useRef<HTMLInputElement | null>(null);
 
   // タイマー
   const [timerSubject, setTimerSubject] = useState<SubjectId | "other">("math");
+  const [timerTaskId, setTimerTaskId] = useState("");
   const [phase, setPhase] = useState<PomodoroPhase>("focus");
   const [completedFocus, setCompletedFocus] = useState(0);
   const [elapsed, setElapsed] = useState(0);
@@ -89,6 +102,17 @@ export function Schedule({
   }, [tasks]);
 
   useEffect(() => {
+    const focusTask = () => taskTitleRef.current?.focus();
+    const toggleTimer = () => setRunning((value) => !value);
+    window.addEventListener("study-os:focus-task", focusTask);
+    window.addEventListener("study-os:toggle-timer", toggleTimer);
+    return () => {
+      window.removeEventListener("study-os:focus-task", focusTask);
+      window.removeEventListener("study-os:toggle-timer", toggleTimer);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!running) return;
     const id = window.setInterval(() => {
       setElapsed((current) => {
@@ -98,7 +122,7 @@ export function Schedule({
           if (phaseRef.current === "focus") {
             const unrecorded = targetSeconds - recordedRef.current;
             if (unrecorded > 0) {
-              onAddStudySeconds(unrecorded, timerSubject);
+              onAddStudySeconds(unrecorded, timerSubject, { taskId: timerTaskId || undefined, source: "pomodoro", startedAt: Date.now() - targetSeconds * 1000 });
               setRecorded(targetSeconds);
             }
           }
@@ -107,6 +131,7 @@ export function Schedule({
           setPhase(advanced.phase);
           setElapsed(0);
           setRecorded(0);
+          setExtras(loadExtras());
           setMessage(
             phaseRef.current === "focus"
               ? `集中終了。学習時間を記録しました。次は${phaseLabels[advanced.phase]}です。`
@@ -120,7 +145,7 @@ export function Schedule({
     }, 1000);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, targetSeconds, autoCycle, timerSubject, completedFocus, extras.timer.cyclesBeforeLongBreak]);
+  }, [running, targetSeconds, autoCycle, timerSubject, completedFocus, extras.timer.cyclesBeforeLongBreak, timerTaskId]);
 
   const range = useMemo(() => {
     if (view === "day") return { start: anchor, end: anchor };
@@ -213,7 +238,7 @@ export function Schedule({
       setMessage("記録できる学習時間がまだありません。");
       return;
     }
-    onAddStudySeconds(unrecorded, timerSubject);
+    onAddStudySeconds(unrecorded, timerSubject, { taskId: timerTaskId || undefined, source: "pomodoro", startedAt: Date.now() - targetSeconds * 1000 });
     setRecorded(elapsed);
     setMessage(`${formatClock(unrecorded)}を${subjectName(timerSubject)}の学習時間へ記録しました。`);
   };
@@ -248,6 +273,25 @@ export function Schedule({
     saveExtras(next);
   };
 
+  const saveWeeklyReview = () => {
+    if (!weeklyAchievements.trim() && !weeklyBlockers.trim()) {
+      setMessage("週次レビューの成果か詰まりポイントを入力してください。");
+      return;
+    }
+    const next = {
+      ...extras,
+      weeklyReviews: upsertWeeklyReview(extras.weeklyReviews, {
+        weekStart: weekStartKey(),
+        achievements: weeklyAchievements.trim(),
+        blockers: weeklyBlockers.trim(),
+        focusSubject: weeklyFocus
+      })
+    };
+    setExtras(next);
+    saveExtras(next);
+    setMessage("週次レビューを保存しました。バックアップにも含まれます。");
+  };
+
   const todaySubjectSeconds = studyState.days[dateKey()]?.subjectSeconds ?? {};
 
   const calendarCells = useMemo(() => {
@@ -270,13 +314,17 @@ export function Schedule({
         {items.map((occurrence) => (
           <article
             key={`${occurrence.task.id}-${occurrence.date}`}
-            className="flex items-center gap-3 rounded-3xl border border-blue-100 p-4 dark:border-slate-800"
+            className={`flex items-center gap-3 rounded-3xl border p-4 ${
+              !occurrence.done && occurrence.date < dateKey()
+                ? "border-rose-300 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/30"
+                : "border-blue-100 dark:border-slate-800"
+            }`}
           >
             <input
               type="checkbox"
               checked={occurrence.done}
               onChange={() => toggleOccurrence(occurrence)}
-              className="h-6 w-6 shrink-0 accent-blue-600"
+              className="h-7 w-7 shrink-0 accent-blue-600"
               aria-label={`${occurrence.task.title}を完了にする`}
             />
             <div className="min-w-0 flex-1">
@@ -298,7 +346,7 @@ export function Schedule({
             </div>
             <Button
               variant="danger"
-              className="min-h-10 px-3"
+              className="min-h-11 px-3"
               onClick={() => setTasks((current) => current.filter((item) => item.id !== occurrence.task.id))}
             >
               削除
@@ -323,7 +371,7 @@ export function Schedule({
             現在：{phaseLabels[phase]}／完了した集中 {completedFocus}回
             {autoCycle ? "・自動サイクルON" : "・自動サイクルOFF"}
           </p>
-          <p className="mt-5 text-6xl font-black tabular-nums tracking-tight text-slate-950 dark:text-white">
+          <p className="mt-5 text-5xl font-black sm:text-6xl tabular-nums tracking-tight text-slate-950 dark:text-white">
             {formatClock(remaining)}
           </p>
           <p className="mt-2 font-semibold text-slate-500 dark:text-slate-400">
@@ -344,7 +392,16 @@ export function Schedule({
               <option value="other">その他</option>
             </select>
           </label>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <label className="mx-auto mt-3 block max-w-xs text-left">
+            <span className="text-sm font-black">紐づける予定（任意）</span>
+            <select value={timerTaskId} onChange={(event) => setTimerTaskId(event.target.value)} className={inputClass}>
+              <option value="">予定なし</option>
+              {tasks.filter((task) => !task.done).slice(0, 30).map((task) => (
+                <option key={task.id} value={task.id}>{task.date}・{task.title}</option>
+              ))}
+            </select>
+          </label>
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-center">
             <Button onClick={() => setRunning((value) => !value)}>
               {running ? "一時停止" : elapsed ? "再開" : `${phaseLabels[phase]}を開始`}
             </Button>
@@ -364,6 +421,19 @@ export function Schedule({
             />
             集中→休憩を自動で繰り返す
           </label>
+          {extras.studyLogs.length ? (
+            <div className="mt-5 rounded-2xl bg-blue-50 p-4 text-left dark:bg-slate-800">
+              <p className="font-black">学習ログ合計 {Math.round(summarizeStudyLogs(extras.studyLogs).totalSec / 60)}分</p>
+              <ul className="mt-2 space-y-1 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                {[...extras.studyLogs].slice(-3).reverse().map((log) => (
+                  <li key={log.id}>
+                    {log.isSample ? "【サンプル】" : ""}{subjectName(log.subjectId)}・{Math.round(log.durationSec / 60)}分
+                    {log.taskId ? `・予定「${tasks.find((task) => task.id === log.taskId)?.title ?? "削除済み"}」` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div className="mt-5 grid grid-cols-2 gap-3 text-left">
             {(
               [
@@ -542,12 +612,16 @@ export function Schedule({
         {upcoming.length ? (
           <div className="mt-5 rounded-2xl bg-amber-50 p-4 dark:bg-amber-950/30">
             <h3 className="font-black text-amber-900 dark:text-amber-100">今後のテスト・受験日</h3>
-            <ul className="mt-2 space-y-1 leading-7 text-amber-900 dark:text-amber-100">
-              {upcoming.slice(0, 8).map((item) => (
-                <li key={`${item.task.id}-${item.date}`}>
-                  {item.date}・{kindLabels[item.task.kind ?? "study"]}：{item.task.title}
-                </li>
-              ))}
+            <ul className="mt-2 space-y-2 leading-7 text-amber-900 dark:text-amber-100">
+              {upcoming.slice(0, 8).map((item) => {
+                const pace = milestonePace(item.date, item.task.plannedMinutes ?? 0);
+                return (
+                  <li key={`${item.task.id}-${item.date}`} className={pace?.dueSoon ? "rounded-2xl bg-rose-100 p-3 font-black dark:bg-rose-950/50" : ""}>
+                    {item.date}・{kindLabels[item.task.kind ?? "study"]}：{item.task.title}
+                    {pace ? `（${pace.label}${pace.requiredMinutesPerDay ? `・必要ペース 約${pace.requiredMinutesPerDay}分/日` : ""}）` : ""}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ) : null}
@@ -557,6 +631,7 @@ export function Schedule({
           <label className="block sm:col-span-2">
             <span className="text-sm font-black">予定名</span>
             <input
+              ref={taskTitleRef}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="例：数学の二次方程式を10問／期末テスト"
@@ -629,6 +704,42 @@ export function Schedule({
             {message}
           </p>
         ) : null}
+      </Card>
+
+      <Card className="mt-4">
+        <h2 className="text-lg font-black text-slate-950 dark:text-white">週次レビュー</h2>
+        <p className="mt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">{weekStartKey()}からの週。同じ週は上書き更新されます。</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="text-sm font-black">今週の成果</span>
+            <textarea value={weeklyAchievements} onChange={(event) => setWeeklyAchievements(event.target.value)} rows={3} className={inputClass} placeholder="例：二次方程式を30問解けた" />
+          </label>
+          <label className="block">
+            <span className="text-sm font-black">詰まりポイント</span>
+            <textarea value={weeklyBlockers} onChange={(event) => setWeeklyBlockers(event.target.value)} rows={3} className={inputClass} placeholder="例：英語の長文で時間が足りない" />
+          </label>
+          <label className="block">
+            <span className="text-sm font-black">来週の重点科目</span>
+            <select value={weeklyFocus} onChange={(event) => setWeeklyFocus(event.target.value as SubjectId | "other")} className={inputClass}>
+              {subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              <option value="other">その他</option>
+            </select>
+          </label>
+        </div>
+        <Button className="mt-4 min-h-12 w-full sm:w-auto" onClick={saveWeeklyReview}>週次レビューを保存</Button>
+        {extras.weeklyReviews.length ? (
+          <div className="mt-5 space-y-3">
+            {extras.weeklyReviews.slice(0, 8).map((review) => (
+              <article key={review.id} className="rounded-2xl bg-blue-50 p-4 dark:bg-slate-800">
+                <p className="font-black">{review.weekStart}の週・重点：{subjectName(review.focusSubject)}</p>
+                {review.achievements ? <p className="mt-2 leading-7">成果：{review.achievements}</p> : null}
+                {review.blockers ? <p className="mt-1 leading-7">詰まり：{review.blockers}</p> : null}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-4 text-sm font-semibold text-slate-500 dark:text-slate-400">まだ週次レビューはありません。</p>
+        )}
       </Card>
 
       <div className="mt-4">

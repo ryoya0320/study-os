@@ -9,3 +9,4 @@ export * from "./tutorAdvanced";
 export * from "./legacyImport";
 export * from "./advancedQuestionBank";
 export * from "./studyDecks";
+export * from "./improvements";

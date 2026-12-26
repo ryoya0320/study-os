@@ -10,6 +10,7 @@ import { dateKey, shuffle} from "../utils";
 import { calculateStreak, masteredCount, totalAttempts, totalCorrect} from "./progress";
 import { questions} from "./questionAdapter";
 import { seedDeckCards } from "./studyDecks";
+import { rateFlashcard } from "./improvements";
 
 export type PracticeFormat =
 | "short"
@@ -117,39 +118,21 @@ updatedAt: now
 return [...deckCards, ...questionCards];
 }
 
-const cardIntervals: Record<FlashcardStatus, number> = {
-weak: 10 * 60 * 1000,
-learning: 24 * 60 * 60 * 1000,
-new: 24 * 60 * 60 * 1000,
-mastered: 7 * 24 * 60 * 60 * 1000
-};
 
 export function classifyFlashcard(
 card: Flashcard,
 status: Exclude<FlashcardStatus, "new">,
 now = Date.now()
 ): Flashcard {
-const level =
-status === "mastered"
-? Math.min(3, Math.max(2, card.level + 1))
-: status === "learning"
-? Math.min(2, card.level + 1)
-: 0;
-return {
-...card,
-status,
-level,
-reviews: card.reviews + 1,
-dueAt: now + cardIntervals[status] * (status === "mastered" && level >= 3? 2: 1),
-lastReviewedAt: now,
-updatedAt: now
-};
+const rating = status === "weak" ? "again" : status === "learning" ? "hard" : "good";
+return rateFlashcard(card, rating, now);
 }
 
 export function flashcardPriority(card: Flashcard, now = Date.now()): number {
 let score = Math.random() * 10;
 if (card.status === "weak") score += 100;
-if (card.dueAt!== null && card.dueAt <= now) score += 80;
+const dueAt = card.nextReviewAt ?? card.dueAt;
+if (dueAt!== null && dueAt!== undefined && dueAt <= now) score += 80;
 if (card.status === "new") score += 45;
 if (card.status === "learning") score += 35;
 if (card.status === "mastered") score -= 30;

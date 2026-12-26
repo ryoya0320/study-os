@@ -11,6 +11,7 @@ import {
   calculateStreak,
   levelFromXp,
   masteredCount,
+  milestonePace,
   questions,
   reviewQuestions,
   strongestSubject,
@@ -23,7 +24,17 @@ import {
   weakUnits,
   weakestSubject
 } from "../lib";
-import { loadExtras, loadProfile, loadTasks } from "../services/storage";
+import {
+  insertSampleData,
+  loadExtras,
+  loadFlashcards,
+  loadNotes,
+  loadProfile,
+  loadTasks,
+  removeSampleData,
+  updateExtras
+} from "../services/storage";
+import { useState } from "react";
 import type { GamificationState, StudyState } from "../types";
 import type { Mission } from "../lib";
 import { dateKey, formatDuration, percent } from "../utils";
@@ -31,12 +42,16 @@ import { dateKey, formatDuration, percent } from "../utils";
 export function Home({
   studyState,
   gamification,
-  onClaimMission
+  onClaimMission,
+  onDataChanged
 }: {
   studyState: StudyState;
   gamification: GamificationState;
   onClaimMission: (mission: Mission) => void;
+  onDataChanged: () => void;
 }) {
+  const [sampleMessage, setSampleMessage] = useState("");
+  const [, setSampleRevision] = useState(0);
   const profile = loadProfile();
   const today = studyState.days[dateKey()] ?? { solved: 0, correct: 0, studySeconds: 0 };
   const review = reviewQuestions(studyState);
@@ -85,6 +100,35 @@ export function Home({
   });
   const maxSolved = Math.max(1, ...lastSevenDays.map((day) => day.solved));
 
+  const isEmptyStart =
+    attempts === 0 && tasks.length === 0 && loadNotes().length === 0 && !extras.sampleData;
+  const showOnboarding = !extras.onboardingDismissed && (isEmptyStart || Boolean(extras.sampleData));
+  const addSample = () => {
+    if (insertSampleData()) {
+      setSampleMessage("サンプルを投入しました。予定・復習カード・学習ログには「サンプル」と表示されます。");
+      setSampleRevision((value) => value + 1);
+      onDataChanged();
+    } else {
+      setSampleMessage("サンプルを投入できませんでした。保存容量を確認してください。");
+    }
+  };
+  const deleteSample = () => {
+    if (!window.confirm("サンプルの予定・カード・ノート・学習ログだけを削除しますか？自分の記録は消えません。")) return;
+    if (removeSampleData()) {
+      setSampleMessage("サンプルだけを削除しました。自分の記録は残っています。");
+      setSampleRevision((value) => value + 1);
+      onDataChanged();
+    }
+  };
+  const dismissOnboarding = () => {
+    updateExtras({ onboardingDismissed: true });
+    setSampleRevision((value) => value + 1);
+  };
+  const dueCards = loadFlashcards().filter((card) => {
+    const due = card.nextReviewAt ?? card.dueAt;
+    return due !== null && due !== undefined && due <= Date.now();
+  }).length;
+
   const examCountdown = profile.examDate
     ? Math.ceil(
         (new Date(`${profile.examDate}T00:00:00`).getTime() -
@@ -106,10 +150,39 @@ export function Home({
         }
       />
 
+      {showOnboarding ? (
+        <Card className="mb-4 border-blue-200 bg-blue-50/70 dark:border-blue-900 dark:bg-blue-950/30">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-black tracking-wide text-brand-700 dark:text-blue-200">はじめに</p>
+              <h2 className="mt-1 text-lg font-black text-slate-950 dark:text-white">
+                {extras.sampleData ? "サンプルデータが入っています" : "使い方をサンプルで試せます"}
+              </h2>
+              <p className="mt-2 leading-7 text-slate-600 dark:text-slate-300">
+                科目別の予定、復習カード、学習ログの見本を明示して追加します。既存データは上書きせず、サンプルだけを後から削除できます。
+              </p>
+              {sampleMessage ? <p className="mt-2 font-bold text-brand-700 dark:text-blue-200" role="status">{sampleMessage}</p> : null}
+            </div>
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-800 dark:bg-amber-950 dark:text-amber-200">サンプル表示あり</span>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {extras.sampleData ? (
+              <Button variant="danger" onClick={deleteSample}>サンプルだけ削除</Button>
+            ) : (
+              <Button onClick={addSample}>サンプルを投入</Button>
+            )}
+            <Button variant="secondary" onClick={() => navigate("/learning")}>サンプルなしで始める</Button>
+            <Button variant="ghost" onClick={dismissOnboarding}>この案内を閉じる</Button>
+          </div>
+        </Card>
+      ) : sampleMessage ? (
+        <p className="mb-4 rounded-3xl bg-blue-50 p-4 font-bold text-brand-700 dark:bg-slate-900 dark:text-blue-200" role="status">{sampleMessage}</p>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="今日解いた問題" value={`${today.solved}問`} note={`ミッション達成率 ${missionRate}%`} />
         <StatCard label="連続学習" value={`${calculateStreak(studyState)}日`} note="1問でも解くと継続" />
-        <StatCard label="復習待ち" value={`${review.length}問`} note="間違い・期限到来を優先" />
+        <StatCard label="今日の復習" value={`${review.length + dueCards}件`} note={`問題${review.length}問・カード${dueCards}枚`} />
         <StatCard
           label="全体の正答率"
           value={attempts ? `${accuracy}%` : "—"}
@@ -287,6 +360,7 @@ export function Home({
           {upcoming.length ? (
             <p className="mt-4 leading-7 text-amber-800 dark:text-amber-200">
               次のテスト・受験：{upcoming[0].date} {upcoming[0].task.title}
+              {(() => { const pace = milestonePace(upcoming[0].date, upcoming[0].task.plannedMinutes ?? 0); return pace ? `（${pace.label}${pace.requiredMinutesPerDay ? `・約${pace.requiredMinutesPerDay}分/日` : ""}）` : ""; })()}
             </p>
           ) : null}
           <div className="mt-4 space-y-3">
