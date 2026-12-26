@@ -58,6 +58,13 @@ export async function signIn(email: string, password: string): Promise<AuthUserS
   return { id: data.user.id, email: data.user.email ?? email.trim() };
 }
 
+export function getEmailRedirectUrl(location: Pick<Location, "origin" | "pathname">): string {
+  const pathname = location.pathname.endsWith("/")
+    ? location.pathname
+    : `${location.pathname}/`;
+  return `${location.origin}${pathname}`;
+}
+
 export async function signUp(
   email: string,
   password: string
@@ -65,7 +72,11 @@ export async function signUp(
   const validation = validateCredentials(email, password);
   if (validation) throw new Error(validation);
   const client = requireClient();
-  const { data, error } = await client.auth.signUp({ email: email.trim(), password });
+  const { data, error } = await client.auth.signUp({
+    email: email.trim(),
+    password,
+    options: { emailRedirectTo: getEmailRedirectUrl(window.location) }
+  });
   if (error) throw new Error(`登録できませんでした：${error.message}`);
   return {
     user: data.user ? { id: data.user.id, email: data.user.email ?? email.trim() } : null,
