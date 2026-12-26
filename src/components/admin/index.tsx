@@ -48,7 +48,7 @@ function JsonBlock({ value }: { value: unknown }) {
 }
 
 function Rows({ rows, empty = "データはありません。" }: { rows: Row[]; empty?: string }) {
-  if (!rows.length) return <EmptyState title={empty} description="接続後、サーバーから取得したデータだけを表示します。" />;
+  if (!rows.length) return <p className="rounded-xl bg-blue-50 px-3 py-2 text-sm font-bold text-slate-500 dark:bg-slate-800">{empty}</p>;
   return (
     <div className="space-y-2">
       {rows.slice(0, 10).map((row, index) => (
@@ -84,8 +84,7 @@ export function AdminGuardNotice() {
   const [selectedUser, setSelectedUser] = useState<Row | null>(null);
   const [reason, setReason] = useState("");
   const [form, setForm] = useState<Record<string, string>>({});
-  const [jsonForm, setJsonForm] = useState("{}");
-
+  
   const connected = connection?.status === "connected";
   const isAdmin = Boolean(context?.is_admin);
   const permissions = useMemo(() => new Set(context?.permissions ?? []), [context]);
@@ -165,26 +164,82 @@ export function AdminGuardNotice() {
     ...rows.filter((row) => row.id).map((row) => [String(row.id), String(row.title || row.name || row.display_name || row.username || row.code || row.action || row.id)] as [string, string])
   ]);
 
-  const parseJson = (): Record<string, unknown> => {
-    const parsed = JSON.parse(jsonForm || "{}") as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("JSONオブジェクトを入力してください。");
-    return parsed as Record<string, unknown>;
+  const fieldLabels: Record<string, string> = {
+    code: "コード", name: "名前", title: "タイトル", body: "本文", subject_id: "科目",
+    question_type: "問題形式", prompt: "問題文", answer_key: "正解", status: "状態",
+    source_type: "教材の種類", rights_status: "権利確認", is_published: "公開",
+    template_type: "テンプレート種類", definition: "内容", announcement_type: "お知らせ種類",
+    period_type: "期間", criteria: "条件", reward_xp: "報酬XP"
+  };
+  const selectOptions: Record<string, Array<[string, string]>> = {
+    question_type: [["multiple_choice","四択"],["short_answer","一問一答"],["true_false","正誤"],["fill_blank","穴埋め"],["ordering","並べ替え"],["descriptive","記述"]],
+    status: [["draft","下書き"],["published","公開"],["archived","保管"]],
+    source_type: [["original","自作"],["licensed","許諾済み"],["public_domain","パブリックドメイン"]],
+    rights_status: [["pending","確認中"],["approved","確認済み"],["rejected","使用不可"]],
+    template_type: [["hint","ヒント"],["explanation","解説"],["plan","学習計画"],["summary","要約"]],
+    announcement_type: [["notice","お知らせ"],["banner","バナー"],["maintenance","メンテナンス"]],
+    period_type: [["daily","毎日"],["weekly","毎週"],["monthly","毎月"]]
   };
 
-  const genericCrud = (table: string, permission: string, example: string, rows: Row[] = []) => (
-    <details className="mt-4 rounded-2xl bg-slate-50 p-3 dark:bg-slate-800"><summary className="cursor-pointer font-black">作成・編集・削除</summary><div className="mt-3">
-      
-      <p className="mt-1 text-sm leading-6 text-slate-500">例: {example}</p>
-      {rowSelect("rowId", "編集・削除する項目（新規作成は未選択）", rows)}
-      <label className="mt-3 block"><span className="text-sm font-black">JSON</span>
-        <textarea value={jsonForm} onChange={(e) => setJsonForm(e.target.value)} rows={4} className={`${inputClass} resize-y font-mono text-xs`} /></label>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button disabled={busy || !can(permission)} onClick={() => void run(() => adminService.insertTable(table, parseJson()), "作成しました。")}>作成</Button>
-        <Button variant="secondary" disabled={busy || !can(permission)} onClick={() => void run(() => adminService.updateTable(table, form.rowId ?? "", parseJson()), "更新しました。")}>更新</Button>
-        <Button variant="danger" disabled={busy || !can(permission) || !form.rowId} onClick={() => void run(() => adminService.deleteTable(table, form.rowId ?? ""), "削除しました。")}>削除</Button>
-      </div></div>
-    </details>
-  );
+  const genericCrud = (table: string, permission: string, example: string, rows: Row[] = []) => {
+    const template = JSON.parse(example) as Record<string, unknown>;
+    const keyOf = (key: string) => `crud_${table}_${key}`;
+    const build = () => {
+      const out: Record<string, unknown> = {};
+      for (const [key, sample] of Object.entries(template)) {
+        const raw = form[keyOf(key)] ?? (typeof sample === "object" ? JSON.stringify(sample) : String(sample ?? ""));
+        if (typeof sample === "boolean") out[key] = raw === "true";
+        else if (typeof sample === "number") out[key] = Number(raw || 0);
+        else if (typeof sample === "object") { try { out[key] = JSON.parse(raw || "{}"); } catch { out[key] = { text: raw }; } }
+        else out[key] = raw;
+      }
+      return out;
+    };
+    const chooseRow = (id: string) => {
+      const row = rows.find((item) => String(item.id) === id);
+      const next: Record<string, string> = { ...form, rowId: id };
+      if (row) for (const key of Object.keys(template)) {
+        const value = row[key];
+        next[keyOf(key)] = typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "");
+      }
+      setForm(next);
+    };
+    return (
+      <details className="mt-4 rounded-2xl bg-slate-50 p-3 dark:bg-slate-800">
+        <summary className="cursor-pointer font-black">作成・編集・削除</summary>
+        <div className="mt-3 grid gap-3">
+          <label className="block"><span className="text-sm font-black">編集・削除する項目</span>
+            <select value={form.rowId ?? ""} onChange={(e) => chooseRow(e.target.value)} className={inputClass}>
+              <option value="">新規作成</option>
+              {rows.filter((row) => row.id).map((row) => (
+                <option key={row.id} value={String(row.id)}>{String(row.title || row.name || row.code || row.id)}</option>
+              ))}
+            </select></label>
+          {Object.entries(template).map(([key, sample]) => {
+            const label = fieldLabels[key] ?? key;
+            if (key === "subject_id") return (
+              <div key={key}>{selectField(keyOf(key), label, [["", "選択してください"], ...((content?.subjects ?? []) as Row[]).map((row) => [String(row.id), String(row.name || row.code)] as [string, string])])}</div>
+            );
+            if (typeof sample === "boolean") return <div key={key}>{selectField(keyOf(key), label, [["true","する"],["false","しない"]], String(sample))}</div>;
+            if (selectOptions[key]) return <div key={key}>{selectField(keyOf(key), label, selectOptions[key], String(sample))}</div>;
+            return (
+              <label key={key} className="block"><span className="text-sm font-black">{label}</span>
+                <input type={typeof sample === "number" ? "number" : "text"}
+                  value={form[keyOf(key)] ?? (typeof sample === "object" ? "" : String(sample ?? ""))}
+                  onChange={(e) => setForm({ ...form, [keyOf(key)]: e.target.value })}
+                  placeholder={typeof sample === "object" ? "内容を入力" : ""}
+                  className={inputClass} /></label>
+            );
+          })}
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy || !can(permission)} onClick={() => void run(() => adminService.insertTable(table, build()), "作成しました。")}>作成</Button>
+            <Button variant="secondary" disabled={busy || !can(permission) || !form.rowId} onClick={() => void run(() => adminService.updateTable(table, form.rowId ?? "", build()), "更新しました。")}>更新</Button>
+            <Button variant="danger" disabled={busy || !can(permission) || !form.rowId} onClick={() => void run(() => adminService.deleteTable(table, form.rowId ?? ""), "削除しました。")}>削除</Button>
+          </div>
+        </div>
+      </details>
+    );
+  };
 
   const panel = () => {
     if (!currentAllowed) {
